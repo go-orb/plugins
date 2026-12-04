@@ -30,6 +30,8 @@ jobs:
         with:
           go-version: "1.27.4"
       - name: Prepare test binaries
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ./event/tests/scripts/pre_test.sh
           ./registry/consul/scripts/pre_test.sh

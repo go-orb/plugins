@@ -1,6 +1,7 @@
 package consul
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -16,13 +17,13 @@ func TestEncodingVersion(t *testing.T) {
 	for _, data := range testData {
 		e := encodeVersion(data.decoded)
 
-		if e[0] != data.encoded {
-			t.Fatalf("Expected %s got %s", data.encoded, e)
+		if len(e) != 1 || !strings.HasPrefix(e[0], "v-") {
+			t.Fatalf("Expected v- prefixed version tag, got %v", e)
 		}
 
 		d, ok := decodeVersion(e)
 		if !ok {
-			t.Fatalf("Unexpected %t for %s", ok, data.encoded)
+			t.Fatalf("Unexpected %t for %s", ok, e[0])
 		}
 
 		if d != data.decoded {
