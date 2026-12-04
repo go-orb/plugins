@@ -18,6 +18,12 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+const (
+	testName               = "Alex"
+	testHelloMsg           = "Hello Alex"
+	contentTypeOctetStream = "application/octet-stream"
+)
+
 //nolint:gochecknoglobals
 var (
 	// ServiceName is the name of the testing service.
@@ -43,7 +49,7 @@ var (
 			ContentType: "application/json",
 			Request:     `{"name": "Alex"}`,
 			Response: map[string]any{
-				"msg": "Hello Alex",
+				"msg": testHelloMsg,
 			},
 		},
 		{
@@ -51,10 +57,10 @@ var (
 			Service:  ServiceName,
 			Endpoint: echo.EndpointStreamsCall,
 			Request: &echo.CallRequest{
-				Name: "Alex",
+				Name: testName,
 			},
 			Response: &echo.CallResponse{
-				Msg: "Hello Alex",
+				Msg: testHelloMsg,
 			},
 		},
 		{
@@ -62,10 +68,10 @@ var (
 			Service:  ServiceName,
 			Endpoint: echo.EndpointStreamsCall,
 			Request: &echo.CallRequest{
-				Name: "Alex",
+				Name: testName,
 			},
 			Response: &echo.CallResponse{
-				Msg: "Hello Alex",
+				Msg: testHelloMsg,
 			},
 		},
 		{
@@ -74,10 +80,10 @@ var (
 			Endpoint:    echo.EndpointStreamsCall,
 			ContentType: "application/x-protobuf",
 			Request: &echo.CallRequest{
-				Name: "Alex",
+				Name: testName,
 			},
 			Response: &echo.CallResponse{
-				Msg: "Hello Alex",
+				Msg: testHelloMsg,
 			},
 		},
 		{
@@ -86,10 +92,10 @@ var (
 			Endpoint:    echo.EndpointStreamsCall,
 			ContentType: "application/json",
 			Request: map[string]any{
-				"name": "Alex",
+				"name": testName,
 			},
 			Response: map[string]any{
-				"msg": "Hello Alex",
+				"msg": testHelloMsg,
 			},
 		},
 		{
@@ -101,7 +107,7 @@ var (
 				Name: "error",
 			},
 			Response: &echo.CallResponse{
-				Msg: "Hello Alex",
+				Msg: testHelloMsg,
 			},
 		},
 	}
@@ -216,53 +222,6 @@ func (s *TestSuite) TearDownSuite() {
 	s.Require().NoError(s.logger.Stop(ctx), "while stopping the logger")
 }
 
-func (s *TestSuite) doRequest(ctx context.Context, req *TestRequest, clientWire client.Type, transport string) {
-	opts := []client.CallOption{}
-	if req.ContentType != "" {
-		opts = append(opts, client.WithContentType(req.ContentType))
-	}
-
-	if len(s.Transports) != 0 {
-		opts = append(opts, client.WithPreferredTransports(transport))
-	}
-
-	if req.ContentType == "" || req.ContentType == codecs.MimeProto {
-		rsp, err := client.Request[echo.CallResponse](
-			ctx,
-			clientWire,
-			req.Service,
-			req.Endpoint,
-			req.Request,
-			opts...,
-		)
-
-		if req.Error {
-			s.Require().Error(err)
-		} else {
-			s.Require().NoError(err)
-			s.Equal(req.Response.(*echo.CallResponse).GetMsg(), rsp.GetMsg(), "unexpected response") //nolint:errcheck
-		}
-
-		return
-	}
-
-	rsp, err := client.Request[map[string]any](
-		ctx,
-		clientWire,
-		req.Service,
-		req.Endpoint,
-		req.Request,
-		opts...,
-	)
-
-	if req.Error {
-		s.Require().Error(err)
-	} else {
-		s.Require().NoError(err)
-		s.Equal(req.Response.(map[string]any)["msg"], (*rsp)["msg"], "unexpected response") //nolint:errcheck
-	}
-}
-
 // TestRunRequests makes the configured requests.
 func (s *TestSuite) TestRunRequests() {
 	for _, t := range s.Transports {
@@ -339,7 +298,7 @@ func (s *TestSuite) TestFileUpload() {
 
 			// Send multiple chunks of data
 			chunkCount := 5
-			for i := 0; i < chunkCount; i++ {
+			for i := range chunkCount {
 				// Create test data
 				data := make([]byte, 1024) // 1KB chunks
 				_, err := rand.Read(data)
@@ -348,7 +307,7 @@ func (s *TestSuite) TestFileUpload() {
 				// Send the chunk
 				chunk := &file.FileChunk{
 					Filename:    fmt.Sprintf("test-file-%d.bin", i),
-					ContentType: "application/octet-stream",
+					ContentType: contentTypeOctetStream,
 					Data:        data,
 				}
 
@@ -403,7 +362,7 @@ func (s *TestSuite) TestAuthorizedFileUpload() {
 			// Send the chunk
 			chunk := &file.FileChunk{
 				Filename:    "test-file.bin",
-				ContentType: "application/octet-stream",
+				ContentType: contentTypeOctetStream,
 				Data:        data,
 			}
 
@@ -416,6 +375,7 @@ func (s *TestSuite) TestAuthorizedFileUpload() {
 
 			// Try to receive response, which should fail with unauthorized error
 			var response file.UploadResponse
+
 			err = stream.Recv(&response)
 			s.Require().Error(err, "Should fail with unauthorized error")
 			s.Require().ErrorIs(err, orberrors.ErrUnauthorized, "Should be an unauthorized error")
@@ -444,7 +404,7 @@ func (s *TestSuite) TestAuthorizedFileUpload() {
 
 			// Send multiple chunks of data
 			chunkCount := 3
-			for i := 0; i < chunkCount; i++ {
+			for i := range chunkCount {
 				// Create test data
 				data := make([]byte, 1024) // 1KB chunks
 				_, err := rand.Read(data)
@@ -453,7 +413,7 @@ func (s *TestSuite) TestAuthorizedFileUpload() {
 				// Send the chunk
 				chunk := &file.FileChunk{
 					Filename:    fmt.Sprintf("test-file-%d.bin", i),
-					ContentType: "application/octet-stream",
+					ContentType: contentTypeOctetStream,
 					Data:        data,
 				}
 
@@ -467,6 +427,7 @@ func (s *TestSuite) TestAuthorizedFileUpload() {
 
 			// Get the response
 			var response file.UploadResponse
+
 			err = stream.Recv(&response)
 			s.Require().NoError(err, "Failed to receive response")
 			s.Require().NotEmpty(response.GetId(), "Response ID should not be empty")
@@ -476,5 +437,52 @@ func (s *TestSuite) TestAuthorizedFileUpload() {
 			s.Require().Equal("true", responseMd["bytes-received"], "Expected bytes-received metadata")
 			s.Require().Equal("completed", responseMd["total-size"], "Expected total-size metadata")
 		})
+	}
+}
+
+func (s *TestSuite) doRequest(ctx context.Context, req *TestRequest, clientWire client.Type, transport string) {
+	opts := []client.CallOption{}
+	if req.ContentType != "" {
+		opts = append(opts, client.WithContentType(req.ContentType))
+	}
+
+	if len(s.Transports) != 0 {
+		opts = append(opts, client.WithPreferredTransports(transport))
+	}
+
+	if req.ContentType == "" || req.ContentType == codecs.MimeProto {
+		rsp, err := client.Request[echo.CallResponse](
+			ctx,
+			clientWire,
+			req.Service,
+			req.Endpoint,
+			req.Request,
+			opts...,
+		)
+
+		if req.Error {
+			s.Require().Error(err)
+		} else {
+			s.Require().NoError(err)
+			s.Equal(req.Response.(*echo.CallResponse).GetMsg(), rsp.GetMsg(), "unexpected response") //nolint:errcheck
+		}
+
+		return
+	}
+
+	rsp, err := client.Request[map[string]any](
+		ctx,
+		clientWire,
+		req.Service,
+		req.Endpoint,
+		req.Request,
+		opts...,
+	)
+
+	if req.Error {
+		s.Require().Error(err)
+	} else {
+		s.Require().NoError(err)
+		s.Equal(req.Response.(map[string]any)["msg"], (*rsp)["msg"], "unexpected response") //nolint:errcheck
 	}
 }

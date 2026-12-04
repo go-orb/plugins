@@ -197,7 +197,7 @@ func TestServerInvalidMessage(t *testing.T) {
 	// Broken json.
 	msg := `{"name": "Alex}`
 
-	req, err := http.NewRequest(http.MethodPost, addr, bytes.NewReader([]byte(msg)))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, addr, bytes.NewReader([]byte(msg)))
 	if err != nil {
 		t.Fatalf("create POST request failed: %v", err)
 	}
@@ -232,7 +232,7 @@ func TestServerErrorRPC(t *testing.T) {
 
 	msg := `{"name": "error"}`
 
-	req, err := http.NewRequest(http.MethodPost, addr, bytes.NewReader([]byte(msg))) //nolint:noctx
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, addr, bytes.NewReader([]byte(msg)))
 	if err != nil {
 		t.Fatalf("create POST request failed: %v", err)
 	}
@@ -267,7 +267,7 @@ func TestServerRequestSpecificContentType(t *testing.T) {
 	msg := `{"name": "Alex"}`
 
 	testCt := func(expectedCt string) {
-		req, err := http.NewRequest(http.MethodPost, addr, bytes.NewReader([]byte(msg))) //nolint:noctx
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, addr, bytes.NewReader([]byte(msg)))
 		if err != nil {
 			t.Fatalf("create POST request failed: %v", err)
 		}
@@ -555,17 +555,16 @@ func runBenchmark(b *testing.B, addr string, testFunc func(testing.TB, string) e
 		for i := 0; i < b.N; i++ {
 			thttp.RefreshClients()
 			// Run parallel requests.
-			for p := 0; p < pN; p++ {
-				wg.Add(1)
-				go func() {
+			for range pN {
+				wg.Go(func() {
 					// Run sequential requests.
-					for s := 0; s < sN; s++ {
-						if err := testFunc(b, addr); err != nil {
+					for range sN {
+						err := testFunc(b, addr)
+						if err != nil {
 							errChan <- err
 						}
 					}
-					wg.Done()
-				}()
+				})
 			}
 			wg.Wait()
 		}
@@ -625,12 +624,14 @@ func setupServer(tb testing.TB, nolog bool, opts ...server.Option) (*mhttp.Serve
 		ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(time.Second*10))
 		defer cancel()
 
-		if err := server.Stop(ctx); err != nil {
+		err := server.Stop(ctx)
+		if err != nil {
 			require.NoError(tb, err, "failed to stop")
 		}
 	}
 
-	if err := server.Start(context.Background()); err != nil {
+	err = server.Start(context.Background())
+	if err != nil {
 		return nil, cancel, err
 	}
 

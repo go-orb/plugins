@@ -7,6 +7,7 @@ package drpc
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"reflect"
 	"strings"
@@ -94,9 +95,7 @@ func (m *Mux) HandleRPC(stream drpc.Stream, rpc string) (err error) {
 
 	dMeta, ok := drpcmetadata.Get(ctx)
 	if ok {
-		for k, v := range dMeta {
-			reqMd[k] = v
-		}
+		maps.Copy(reqMd, dMeta)
 	}
 
 	fmSplit := strings.Split(rpc, "/")
@@ -106,36 +105,9 @@ func (m *Mux) HandleRPC(stream drpc.Stream, rpc string) (err error) {
 		reqMd[metadata.Method] = fmSplit[2]
 	}
 
-	var req interface{}
-
-	if data.in1 != streamType {
-		// Check for content type in metadata
-		ctx := stream.Context()
-		dMeta, hasMeta := drpcmetadata.Get(ctx)
-		contentType := codecs.MimeProto
-
-		if hasMeta {
-			contentType = dMeta["Content-Type"]
-		}
-
-		if m.orbSrv.config.Codecs == nil {
-			return drpcerr.WithCode(fmt.Errorf("no codec registry configured for %q", contentType), http.StatusInternalServerError)
-		}
-
-		codec, err := m.orbSrv.config.Codecs.GetMime(contentType)
-		if err != nil {
-			return drpcerr.WithCode(fmt.Errorf("invalid content type: %q", contentType), http.StatusInternalServerError)
-		}
-
-		msg := reflect.New(data.in1.Elem()).Interface()
-
-		if err := stream.MsgRecv(msg, &encoder{codec: codec}); err != nil {
-			return errs.Wrap(err)
-		}
-
-		req = msg
-	} else {
-		req = &streamWrapper{stream: stream, ctx: ctx}
+	req, err := m.recvRequest(ctx, stream, data)
+	if err != nil {
+		return err
 	}
 
 	// Apply middleware.
@@ -166,4 +138,36 @@ func (m *Mux) HandleRPC(stream drpc.Stream, rpc string) (err error) {
 	default:
 		return stream.CloseSend()
 	}
+}
+
+func (m *Mux) recvRequest(ctx context.Context, stream drpc.Stream, data rpcData) (any, error) {
+	if data.in1 == streamType {
+		return &streamWrapper{stream: stream, ctx: ctx}, nil
+	}
+
+	// Check for content type in metadata
+	dMeta, hasMeta := drpcmetadata.Get(stream.Context())
+	contentType := codecs.MimeProto
+
+	if hasMeta {
+		contentType = dMeta["Content-Type"]
+	}
+
+	if m.orbSrv.config.Codecs == nil {
+		return nil, drpcerr.WithCode(fmt.Errorf("no codec registry configured for %q", contentType), http.StatusInternalServerError)
+	}
+
+	codec, err := m.orbSrv.config.Codecs.GetMime(contentType)
+	if err != nil {
+		return nil, drpcerr.WithCode(fmt.Errorf("invalid content type: %q", contentType), http.StatusInternalServerError)
+	}
+
+	msg := reflect.New(data.in1.Elem()).Interface()
+
+	err = stream.MsgRecv(msg, &encoder{codec: codec})
+	if err != nil {
+		return nil, errs.Wrap(err)
+	}
+
+	return msg, nil
 }

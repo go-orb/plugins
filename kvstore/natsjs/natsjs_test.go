@@ -3,7 +3,6 @@ package natsjs
 import (
 	"context"
 	"fmt"
-	"io"
 	"log/slog"
 	"strings"
 	"sync"
@@ -89,7 +88,7 @@ func (s *NatsJSTestSuite) SetupSuite() {
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 
 	// Create logger
-	logger := log.Logger{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	logger := log.Logger{Logger: slog.New(slog.DiscardHandler)}
 
 	// Initialize stores map
 	s.stores = make(map[string]kvstore.Type)
@@ -252,7 +251,7 @@ func (s *NatsJSTestSuite) TestBinaryData() {
 		s.Run(name, func() {
 			// Create a larger binary data sample
 			binaryData := make([]byte, 1024) // 1KB of data
-			for i := 0; i < 1024; i++ {
+			for i := range 1024 {
 				binaryData[i] = byte(i % 256)
 			}
 
@@ -401,7 +400,7 @@ func (s *NatsJSTestSuite) TestConcurrentOperations() {
 			errChan := make(chan error, numOperations)
 
 			// Launch concurrent Set operations
-			for i := 0; i < numOperations; i++ {
+			for i := range numOperations {
 				go func(index int) {
 					defer wg.Done()
 					key := fmt.Sprintf("concurrent-key-%d", index)
@@ -429,7 +428,7 @@ func (s *NatsJSTestSuite) TestConcurrentOperations() {
 			s.Require().Len(keys, numOperations)
 
 			// Verify each key has the correct value
-			for i := 0; i < numOperations; i++ {
+			for i := range numOperations {
 				key := fmt.Sprintf("concurrent-key-%d", i)
 				expectedValue := []byte(fmt.Sprintf("concurrent-value-%d", i))
 
@@ -497,7 +496,7 @@ func (s *NatsJSTestSuite) TestBatchOperations() {
 			count := 5
 
 			// Set multiple keys
-			for i := 0; i < count; i++ {
+			for i := range count {
 				key := fmt.Sprintf("batch-key-%d", i)
 				value := fmt.Sprintf("batch-value-%d", i)
 				err := store.Set(s.ctx, key, db, table, []byte(value))
@@ -620,7 +619,7 @@ func (s *NatsJSTestSuite) TestGenericKVStoreInterface() {
 			s.Require().NoError(err)
 
 			// Use Read method with options
-			records, err := store.Read("read-key",
+			records, err := store.Read("read-key", //nolint:staticcheck
 				kvstore.ReadFrom("generic-db", "generic-table"),
 			)
 			s.Require().NoError(err)
@@ -633,7 +632,7 @@ func (s *NatsJSTestSuite) TestGenericKVStoreInterface() {
 				Key:   "write-key",
 				Value: []byte("write-value"),
 			}
-			err = store.Write(writeRecord,
+			err = store.Write(writeRecord, //nolint:staticcheck
 				kvstore.WriteTo("generic-db", "generic-table"),
 			)
 			s.Require().NoError(err)
@@ -646,7 +645,7 @@ func (s *NatsJSTestSuite) TestGenericKVStoreInterface() {
 			s.Equal([]byte("write-value"), getRecords[0].Value)
 
 			// Test List method
-			keys, err := store.List(
+			keys, err := store.List( //nolint:staticcheck
 				kvstore.ListFrom("generic-db", "generic-table"),
 			)
 			s.Require().NoError(err)
@@ -655,7 +654,7 @@ func (s *NatsJSTestSuite) TestGenericKVStoreInterface() {
 			s.Contains(keys, "write-key")
 
 			// Test Delete method
-			err = store.Delete("write-key",
+			err = store.Delete("write-key", //nolint:staticcheck
 				kvstore.DeleteFrom("generic-db", "generic-table"),
 			)
 			s.Require().NoError(err)
@@ -671,7 +670,7 @@ func (s *NatsJSTestSuite) TestErrorScenarios() {
 	for name, store := range s.stores {
 		s.Run(name, func() {
 			// Test Read with missing options
-			_, err := store.Read("key")
+			_, err := store.Read("key") //nolint:staticcheck
 			s.Require().Error(err)
 			s.Require().ErrorIs(err, kvstore.ErrNotFound)
 
@@ -725,7 +724,7 @@ func (s *NatsJSTestSuite) TestLargeData() {
 			// Create a large data payload (100KB)
 			size := 100 * 1024 // 100KB
 			largeData := make([]byte, size)
-			for i := 0; i < size; i++ {
+			for i := range size {
 				largeData[i] = byte(i % 256)
 			}
 

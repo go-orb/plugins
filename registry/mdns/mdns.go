@@ -112,11 +112,12 @@ var _ registry.Registry = (*Registry)(nil)
 
 // Registry implements the registry interface. It runs a MDNS service registry.
 type Registry struct {
+	sync.Mutex
+
 	config Config
 	logger log.Logger
 	codec  codecs.Marshaler
 
-	sync.Mutex
 	services map[string][]*mdnsEntry
 
 	mtx sync.RWMutex
@@ -151,7 +152,9 @@ func Provide(
 	opts ...registry.Option,
 ) (registry.Type, error) {
 	cfg := NewConfig(opts...)
-	if err := config.Parse(nil, registry.DefaultConfigSection, datas, &cfg); err != nil && !errors.Is(err, config.ErrNoSuchKey) {
+
+	err := config.Parse(nil, registry.DefaultConfigSection, datas, &cfg)
+	if err != nil && !errors.Is(err, config.ErrNoSuchKey) {
 		return registry.Type{}, fmt.Errorf("parse config: %w", err)
 	}
 
@@ -220,7 +223,8 @@ func (m *Registry) Type() string {
 
 // Register registes a service's nodes to the registry.
 func (m *Registry) Register(_ context.Context, serviceNode registry.ServiceNode) error {
-	if err := serviceNode.Valid(); err != nil {
+	err := serviceNode.Valid()
+	if err != nil {
 		return err
 	}
 
@@ -255,7 +259,7 @@ func (m *Registry) Register(_ context.Context, serviceNode registry.ServiceNode)
 		entries = append(entries, &mdnsEntry{id: "*", node: srv})
 	}
 
-	entries, err := m.registerNode(serviceNode, entries)
+	entries, err = m.registerNode(serviceNode, entries)
 
 	// Save
 	m.Lock()
@@ -263,115 +267,6 @@ func (m *Registry) Register(_ context.Context, serviceNode registry.ServiceNode)
 	m.Unlock()
 
 	return err
-}
-
-//nolint:funlen
-func (m *Registry) registerNode(node registry.ServiceNode, entries []*mdnsEntry) ([]*mdnsEntry, error) {
-	id := nodeID(node)
-
-	entry := &mdnsEntry{}
-
-	// Add service metadata to the service
-	metadata := make(map[string]string)
-	for k, v := range node.Metadata {
-		metadata[metaPrefix+k] = v
-	}
-
-	metadata[myMetaPrefix+"network"] = node.Network
-
-	var serverZone zone.Zone
-
-	if node.Network == networkUnix { //nolint:nestif
-		metadata[myMetaPrefix+"address"] = node.Address
-
-		txt, err := encode(m.codec, &mdnsTxt{
-			ID:       id,
-			Metadata: metadata,
-		})
-
-		if err != nil {
-			return entries, err
-		}
-
-		serverZone, err = zone.NewMDNSService(
-			nodeKey(node),
-			node.Name,
-			serviceDomain(node.Namespace, node.Region, m.config.Domain)+".",
-			"",
-			9999,
-			[]net.IP{net.ParseIP("0.0.0.0")},
-			txt,
-		)
-		if err != nil {
-			return entries, err
-		}
-	} else {
-		txt, err := encode(m.codec, &mdnsTxt{
-			ID:       id,
-			Metadata: metadata,
-		})
-
-		if err != nil {
-			return entries, err
-		}
-
-		host, pt, err := net.SplitHostPort(node.Address)
-		if err != nil {
-			return entries, err
-		}
-
-		port, _ := strconv.Atoi(pt) //nolint:errcheck
-
-		// we got here, new node
-		serverZone, err = zone.NewMDNSService(
-			nodeKey(node),
-			node.Name,
-			serviceDomain(node.Namespace, node.Region, m.config.Domain)+".",
-			"",
-			port,
-			[]net.IP{net.ParseIP(host)},
-			txt,
-		)
-		if err != nil {
-			return entries, err
-		}
-	}
-
-	srv, err := server.NewServer(
-		&server.Config{Zone: serverZone, LocalhostChecking: true},
-		m.logger,
-	)
-	if err != nil {
-		return entries, err
-	}
-
-	entry.id = id
-	entry.node = srv
-
-	// Check if the entry already exists
-	idx := slices.IndexFunc(entries, func(e *mdnsEntry) bool {
-		return e.id == id
-	})
-
-	if idx == -1 {
-		entries = append(entries, entry)
-
-		m.logger.Trace("created a new node",
-			slog.String("id", id),
-		)
-	} else {
-		m.logger.Trace("updating existing node",
-			slog.String("id", id),
-		)
-
-		if err := entries[idx].node.Shutdown(); err != nil {
-			m.logger.Error("Failed to shutdown node", "err", err)
-		}
-
-		entries[idx] = entry
-	}
-
-	return entries, nil
 }
 
 // Deregister a service from the registry.
@@ -391,7 +286,8 @@ func (m *Registry) Deregister(_ context.Context, node registry.ServiceNode) erro
 		if entry.id == nodeID {
 			m.logger.Trace("deregistering", "node", nodeID)
 
-			if err := entry.node.Shutdown(); err != nil {
+			err := entry.node.Shutdown()
+			if err != nil {
 				m.logger.Error("Failed to shutdown node", "err", err)
 			}
 
@@ -408,7 +304,8 @@ func (m *Registry) Deregister(_ context.Context, node registry.ServiceNode) erro
 	if len(keepEntries) == 1 && keepEntries[0].id == "*" {
 		m.logger.Trace("unlisting", "node", node.Name)
 
-		if err := keepEntries[0].node.Shutdown(); err != nil {
+		err := keepEntries[0].node.Shutdown()
+		if err != nil {
 			m.logger.Error("failed to shutdown node", "err", err)
 		}
 
@@ -444,7 +341,8 @@ func (m *Registry) GetService(ctx context.Context, namespace, region, name strin
 
 	// Execute the query
 	go func() {
-		if err := client.Query(params, m.logger); err != nil {
+		err := client.Query(params, m.logger)
+		if err != nil {
 			m.logger.Error("Failed to query", "err", err)
 		}
 	}()
@@ -477,8 +375,8 @@ GET_SERVICE:
 					continue
 				}
 
-				if strings.HasPrefix(k, metaPrefix) {
-					serviceNode.Metadata[strings.TrimPrefix(k, metaPrefix)] = v
+				if after, ok := strings.CutPrefix(k, metaPrefix); ok {
+					serviceNode.Metadata[after] = v
 				}
 			}
 
@@ -510,7 +408,8 @@ GET_SERVICE:
 	}
 
 	for _, node := range nodes {
-		if err := m.cache.Register(ctx, node); err != nil {
+		err := m.cache.Register(ctx, node)
+		if err != nil {
 			m.logger.Warn("failed to register service with cache", "err", err)
 		}
 	}
@@ -561,7 +460,8 @@ func (m *Registry) ListServices(ctx context.Context, namespace, region string, s
 	}()
 
 	// execute query
-	if err := client.Query(params, m.logger); err != nil {
+	err = client.Query(params, m.logger)
+	if err != nil {
 		return nil, err
 	}
 
@@ -625,12 +525,14 @@ func (m *Registry) Watch(ctx context.Context, opts ...registry.WatchOption) (reg
 
 				// Send service entry to all watchers
 				m.mtx.RLock()
+
 				for _, w := range m.watchers {
 					select {
 					case w.ch <- e:
 					default:
 					}
 				}
+
 				m.mtx.RUnlock()
 			}
 		}
@@ -638,7 +540,8 @@ func (m *Registry) Watch(ctx context.Context, opts ...registry.WatchOption) (reg
 
 	go func() {
 		// Start listening, blocking call
-		if err := client.Listen(ctx, m.logger, m.watchListener); err != nil {
+		err := client.Listen(ctx, m.logger, m.watchListener)
+		if err != nil {
 			m.logger.Error("Failed to listen", "err", err)
 		}
 
@@ -652,6 +555,114 @@ func (m *Registry) Watch(ctx context.Context, opts ...registry.WatchOption) (reg
 	}()
 
 	return watcher, nil
+}
+
+//nolint:funlen
+func (m *Registry) registerNode(node registry.ServiceNode, entries []*mdnsEntry) ([]*mdnsEntry, error) {
+	id := nodeID(node)
+
+	entry := &mdnsEntry{}
+
+	// Add service metadata to the service
+	metadata := make(map[string]string)
+	for k, v := range node.Metadata {
+		metadata[metaPrefix+k] = v
+	}
+
+	metadata[myMetaPrefix+"network"] = node.Network
+
+	var serverZone zone.Zone
+
+	if node.Network == networkUnix { //nolint:nestif
+		metadata[myMetaPrefix+"address"] = node.Address
+
+		txt, err := encode(m.codec, &mdnsTxt{
+			ID:       id,
+			Metadata: metadata,
+		})
+		if err != nil {
+			return entries, err
+		}
+
+		serverZone, err = zone.NewMDNSService(
+			nodeKey(node),
+			node.Name,
+			serviceDomain(node.Namespace, node.Region, m.config.Domain)+".",
+			"",
+			9999,
+			[]net.IP{net.ParseIP("0.0.0.0")},
+			txt,
+		)
+		if err != nil {
+			return entries, err
+		}
+	} else {
+		txt, err := encode(m.codec, &mdnsTxt{
+			ID:       id,
+			Metadata: metadata,
+		})
+		if err != nil {
+			return entries, err
+		}
+
+		host, pt, err := net.SplitHostPort(node.Address)
+		if err != nil {
+			return entries, err
+		}
+
+		port, _ := strconv.Atoi(pt) //nolint:errcheck
+
+		// we got here, new node
+		serverZone, err = zone.NewMDNSService(
+			nodeKey(node),
+			node.Name,
+			serviceDomain(node.Namespace, node.Region, m.config.Domain)+".",
+			"",
+			port,
+			[]net.IP{net.ParseIP(host)},
+			txt,
+		)
+		if err != nil {
+			return entries, err
+		}
+	}
+
+	srv, err := server.NewServer(
+		&server.Config{Zone: serverZone, LocalhostChecking: true},
+		m.logger,
+	)
+	if err != nil {
+		return entries, err
+	}
+
+	entry.id = id
+	entry.node = srv
+
+	// Check if the entry already exists
+	idx := slices.IndexFunc(entries, func(e *mdnsEntry) bool {
+		return e.id == id
+	})
+
+	if idx == -1 {
+		entries = append(entries, entry)
+
+		m.logger.Trace("created a new node",
+			slog.String("id", id),
+		)
+	} else {
+		m.logger.Trace("updating existing node",
+			slog.String("id", id),
+		)
+
+		err := entries[idx].node.Shutdown()
+		if err != nil {
+			m.logger.Error("Failed to shutdown node", "err", err)
+		}
+
+		entries[idx] = entry
+	}
+
+	return entries, nil
 }
 
 func (w *mdnsWatcher) Next() (*registry.Result, error) {
@@ -677,8 +688,8 @@ func (w *mdnsWatcher) Next() (*registry.Result, error) {
 				continue
 			}
 
-			if strings.HasPrefix(k, metaPrefix) {
-				serviceNode.Metadata[strings.TrimPrefix(k, metaPrefix)] = v
+			if after, ok := strings.CutPrefix(k, metaPrefix); ok {
+				serviceNode.Metadata[after] = v
 			}
 		}
 
@@ -724,11 +735,14 @@ func encode(codec codecs.Marshaler, txt *mdnsTxt) ([]string, error) {
 	defer buf.Reset()
 
 	w := zlib.NewWriter(&buf)
-	if _, err := w.Write(b); err != nil {
+
+	_, err = w.Write(b)
+	if err != nil {
 		return nil, err
 	}
 
-	if err := w.Close(); err != nil {
+	err = w.Close()
+	if err != nil {
 		return nil, err
 	}
 
@@ -774,7 +788,8 @@ func decode(codec codecs.Marshaler, record []string) (*mdnsTxt, error) {
 
 	var txt *mdnsTxt
 
-	if err := codec.Unmarshal(rbuf, &txt); err != nil {
+	err = codec.Unmarshal(rbuf, &txt)
+	if err != nil {
 		return nil, err
 	}
 

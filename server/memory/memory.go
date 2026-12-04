@@ -185,13 +185,15 @@ func (s *Server) Request(ctx context.Context, infos client.RequestInfos, req any
 	cStream, sStream := CreateClientServerPair(ctx, endpoint)
 	cStream.responseMd = opts.ResponseMetadata
 
-	if err := cStream.Send(requestData); err != nil {
+	err := cStream.Send(requestData)
+	if err != nil {
 		return err
 	}
 
 	// Create the server stream handler
 	go func() {
-		if err := s.mux.HandleRPC(sStream, endpoint); err != nil {
+		err := s.mux.HandleRPC(sStream, endpoint)
+		if err != nil {
 			select {
 			case cStream.errCh <- err:
 			default:
@@ -201,11 +203,13 @@ func (s *Server) Request(ctx context.Context, infos client.RequestInfos, req any
 		_ = sStream.Close() //nolint:errcheck
 	}()
 
-	if err := cStream.CloseSend(); err != nil {
+	err = cStream.CloseSend()
+	if err != nil {
 		return err
 	}
 
-	if err := cStream.Recv(result); err != nil {
+	err = cStream.Recv(result)
+	if err != nil {
 		return err
 	}
 
@@ -225,7 +229,8 @@ func Provide(
 ) (orbserver.Entrypoint, error) {
 	cfg := NewConfig(opts...)
 
-	if err := config.Parse(nil, "", configs, cfg); err != nil && !errors.Is(err, config.ErrNoSuchKey) {
+	err := config.Parse(nil, "", configs, cfg)
+	if err != nil && !errors.Is(err, config.ErrNoSuchKey) {
 		return nil, err
 	}
 

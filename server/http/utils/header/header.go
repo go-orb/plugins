@@ -35,15 +35,16 @@ func GetAcceptType(codecResolver codecs.Resolver, acceptHeader string, contentTy
 	}
 
 	// If explicitly asked for a specific content type, use that
-	acceptSlice := strings.Split(acceptHeader, ",")
-	for _, acceptType := range acceptSlice {
+	acceptSlice := strings.SplitSeq(acceptHeader, ",")
+	for acceptType := range acceptSlice {
 		ct, _, err := mime.ParseMediaType(acceptType)
 		if err != nil {
 			continue
 		}
 
 		// Check if we have a codec for the content type
-		if _, err := codecResolver.GetMime(ct); err == nil {
+		_, err = codecResolver.GetMime(ct)
+		if err == nil {
 			accept = ct
 			break
 		}

@@ -24,7 +24,9 @@ func (c *Handler) Call(_ context.Context, request *echo.CallRequest) (*echo.Call
 		return nil, errors.New("you asked for an error, here you go")
 	case "32byte":
 		msg := make([]byte, 32)
-		if _, err := rand.Reader.Read(msg); err != nil {
+
+		_, err := rand.Reader.Read(msg)
+		if err != nil {
 			return nil, err
 		}
 
@@ -32,7 +34,9 @@ func (c *Handler) Call(_ context.Context, request *echo.CallRequest) (*echo.Call
 	case "big":
 		// Can be used to test large messages, e.g. to bench gzip compression
 		msg := make([]byte, 1024*1024*10)
-		if _, err := rand.Reader.Read(msg); err != nil {
+
+		_, err := rand.Reader.Read(msg)
+		if err != nil {
 			return nil, err
 		}
 

@@ -3,6 +3,7 @@ package drpc
 import (
 	"context"
 	"errors"
+	"maps"
 
 	"github.com/go-orb/go-orb/client"
 	"github.com/go-orb/go-orb/codecs"
@@ -43,7 +44,8 @@ func (d *drpcClientStream[TReq, TResp]) Send(msg TReq) error {
 		return orberrors.ErrBadRequest.WrapNew("send direction is closed")
 	}
 
-	if err := d.stream.MsgSend(msg, d.encoder); err != nil {
+	err := d.stream.MsgSend(msg, d.encoder)
+	if err != nil {
 		_ = d.conn.Close()                                      //nolint:errcheck
 		return orberrors.HTTP(int(drpcerr.Code(err))).Wrap(err) //nolint:gosec
 	}
@@ -66,16 +68,15 @@ func (d *drpcClientStream[TReq, TResp]) Recv(msg TResp) error {
 
 	mdResult := &message.Response{}
 
-	if err := d.stream.MsgRecv(mdResult, d.encoder); err != nil {
+	err := d.stream.MsgRecv(mdResult, d.encoder)
+	if err != nil {
 		_ = d.conn.Close()                                      //nolint:errcheck
 		return orberrors.HTTP(int(drpcerr.Code(err))).Wrap(err) //nolint:gosec
 	}
 
 	// Retrieve metadata from drpc.
 	if d.opts.ResponseMetadata != nil {
-		for k, v := range mdResult.GetMetadata() {
-			d.opts.ResponseMetadata[k] = v
-		}
+		maps.Copy(d.opts.ResponseMetadata, mdResult.GetMetadata())
 	}
 
 	// Unmarshal the result.
@@ -83,7 +84,8 @@ func (d *drpcClientStream[TReq, TResp]) Recv(msg TResp) error {
 	if d.opts.ContentType == codecs.MimeProto {
 		protoMsg, ok := any(msg).(proto.Message)
 		if ok {
-			if err := mdResult.GetData().UnmarshalTo(protoMsg); err != nil {
+			err := mdResult.GetData().UnmarshalTo(protoMsg)
+			if err != nil {
 				return orberrors.From(err)
 			}
 		} else {
@@ -97,7 +99,8 @@ func (d *drpcClientStream[TReq, TResp]) Recv(msg TResp) error {
 		}
 
 		// Use contentTypeCodec to unmarshal the JSON into the result
-		if err := d.contentTypeCodec.Unmarshal(jsonBytes, msg); err != nil {
+		err = d.contentTypeCodec.Unmarshal(jsonBytes, msg)
+		if err != nil {
 			return orberrors.From(err)
 		}
 	}

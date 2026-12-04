@@ -54,7 +54,6 @@ func (m *Middleware) Request(
 		)
 
 		err := next(ctx, service, endpoint, req, result, opts)
-
 		if err != nil {
 			m.logger.ErrorContext(
 				ctx,

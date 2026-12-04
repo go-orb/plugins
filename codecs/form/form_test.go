@@ -16,6 +16,8 @@ import (
 	"github.com/go-orb/plugins/codecs/form/testdata"
 )
 
+const testMicro = "micro"
+
 type LoginRequest struct {
 	Username string `form:"username,omitempty" json:"username,omitempty"`
 	Password string `form:"password,omitempty" json:"password,omitempty"`
@@ -32,14 +34,14 @@ var marshalTests = []struct {
 }{
 	{
 		Input: LoginRequest{
-			Username: "micro",
+			Username: testMicro,
 			Password: "micro_pwd",
 		},
 		Expected: "password=micro_pwd&username=micro",
 	},
 	{
 		Input: LoginRequest{
-			Username: "micro",
+			Username: testMicro,
 			Password: "",
 		},
 		Expected: "username=micro",
@@ -47,7 +49,7 @@ var marshalTests = []struct {
 	{
 		Input: TestModel{
 			ID:   1,
-			Name: "micro",
+			Name: testMicro,
 		},
 		Expected: "id=1&name=micro",
 	},
@@ -69,7 +71,7 @@ func TestFormCodecMarshal(t *testing.T) {
 
 func TestFormCodecUnmarshal(t *testing.T) {
 	req := &LoginRequest{
-		Username: "micro",
+		Username: testMicro,
 		Password: "micro_pwd",
 	}
 	content, err := getCodec(t).Marshal(req)
@@ -77,7 +79,7 @@ func TestFormCodecUnmarshal(t *testing.T) {
 
 	bindReq := new(LoginRequest)
 	require.NoError(t, getCodec(t).Unmarshal(content, bindReq))
-	assert.Equal(t, "micro", bindReq.Username)
+	assert.Equal(t, testMicro, bindReq.Username)
 	assert.Equal(t, "micro_pwd", bindReq.Password)
 }
 
@@ -95,7 +97,7 @@ func TestProtoEncodeDecode(t *testing.T) {
 		Price:   11.23,
 		D:       22.22,
 		Byte:    []byte("123"),
-		Map:     map[string]string{"micro": "https://go-micro.dev/"},
+		Map:     map[string]string{testMicro: "https://go-micro.dev/"},
 
 		Timestamp: &timestamppb.Timestamp{Seconds: 20, Nanos: 2},
 		Duration:  &durationpb.Duration{Seconds: 120, Nanos: 22},
@@ -137,9 +139,9 @@ func TestDecodeStructPb(t *testing.T) {
 	req := new(testdata.StructPb)
 	query := `data={"name":"micro"}&data_list={"name1": "micro"}&data_list={"name2": "go-micro"}`
 	require.NoError(t, getCodec(t).Unmarshal([]byte(query), req))
-	assert.Equal(t, "micro", req.GetData().GetFields()["name"].GetStringValue())
+	assert.Equal(t, testMicro, req.GetData().GetFields()["name"].GetStringValue())
 	assert.Len(t, req.GetDataList(), 2)
-	assert.Equal(t, "micro", req.GetDataList()[0].GetFields()["name1"].GetStringValue())
+	assert.Equal(t, testMicro, req.GetDataList()[0].GetFields()["name1"].GetStringValue())
 	assert.Equal(t, "go-micro", req.GetDataList()[1].GetFields()["name2"].GetStringValue())
 }
 

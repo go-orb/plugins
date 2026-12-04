@@ -70,7 +70,8 @@ func Provide(
 ) (kvstore.Type, error) {
 	cfg := NewConfig(opts...)
 
-	if err := config.Parse(nil, kvstore.DefaultConfigSection, configData, &cfg); err != nil && !errors.Is(err, config.ErrNoSuchKey) {
+	err := config.Parse(nil, kvstore.DefaultConfigSection, configData, &cfg)
+	if err != nil && !errors.Is(err, config.ErrNoSuchKey) {
 		return kvstore.Type{}, err
 	}
 
@@ -86,7 +87,7 @@ func Provide(
 func (n *NatsJS) Start(ctx context.Context) error {
 	// Save the context for later use
 	n.ctx = ctx
-	nopts := n.config.NatsOptions.ToOptions()
+	nopts := n.config.ToOptions()
 
 	n.buckets = hashmap.New[string, jetstream.KeyValue]()
 
@@ -94,7 +95,7 @@ func (n *NatsJS) Start(ctx context.Context) error {
 
 	n.nc, err = nopts.Connect()
 	if err != nil {
-		return fmt.Errorf("failed to connect to nats [servers: %v]: %w", n.config.NatsOptions.Servers, err)
+		return fmt.Errorf("failed to connect to nats [servers: %v]: %w", n.config.Servers, err)
 	}
 
 	// Create a JetStream management interface
@@ -130,86 +131,6 @@ func (n *NatsJS) String() string {
 // Type returns the component type.
 func (n *NatsJS) Type() string {
 	return kvstore.ComponentType
-}
-
-// orbDataToNATS converts key and value to nats key value.
-func (n *NatsJS) orbDataToNATS(table, key string, value []byte) (string, []byte, error) {
-	if n.config.JSONKeyValues {
-		b, err := n.codec.Marshal(&keyValueEnvelope{
-			Key:      key,
-			Data:     value,
-			Metadata: map[string]any{},
-		})
-		if err != nil {
-			return "", nil, err
-		}
-
-		return natsKey(table, key, n.config.KeyEncoding, n.config.BucketPerTable), b, nil
-	}
-
-	return natsKey(table, key, n.config.KeyEncoding, n.config.BucketPerTable), value, nil
-}
-
-// natsDataToOrb converts nats key value to key and value.
-func (n *NatsJS) natsDataToOrb(table, key string, value []byte) (string, []byte, error) {
-	if n.config.JSONKeyValues {
-		var envelope keyValueEnvelope
-		err := n.codec.Unmarshal(value, &envelope)
-
-		if err != nil {
-			return "", nil, err
-		}
-
-		return envelope.Key, envelope.Data, nil
-	}
-
-	return orbKey(table, key, n.config.KeyEncoding, n.config.BucketPerTable), value, nil
-}
-
-// getKVStore gets or creates a KeyValue store for the given database and table.
-func (n *NatsJS) getKVStore(ctx context.Context, database, table string) (jetstream.KeyValue, error) {
-	if n.js == nil {
-		return nil, errors.New("not connected to NATS")
-	}
-
-	// Use default database/table if not provided
-	if database == "" {
-		database = n.config.Database
-	}
-
-	if table == "" {
-		table = n.config.Table
-	}
-
-	bucketName := bucketName(database, table, n.config.BucketPerTable)
-
-	// Check if we already have this KV store
-	if kv, ok := n.buckets.Get(bucketName); ok {
-		return kv, nil
-	}
-
-	// Try to get existing bucket
-	kv, err := n.js.KeyValue(ctx, bucketName)
-	if err == nil {
-		n.buckets.Set(bucketName, kv)
-		return kv, nil
-	}
-
-	// Create a new bucket if it doesn't exist
-	kv, err = n.js.CreateKeyValue(ctx, jetstream.KeyValueConfig{
-		Bucket:       bucketName,
-		Description:  n.config.BucketDescription,
-		MaxValueSize: -1, // No limit
-		History:      1,  // Only keep the latest value
-		TTL:          0,  // No expiration
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to create KV bucket: %w", err)
-	}
-
-	n.buckets.Set(bucketName, kv)
-
-	return kv, nil
 }
 
 // Get takes a key, database, table and optional GetOptions. It returns the Record or an error.
@@ -287,15 +208,15 @@ func (n *NatsJS) Keys(ctx context.Context, database, table string, opts ...kvsto
 	}
 
 	// Filter keys based on options
-	//nolint:prealloc
+
 	var filteredKeys []string
 
 	for idx, k := range keys {
-		if options.Offset != 0 && uint(idx) < options.Offset { //nolint:gosec
+		if options.Offset != 0 && uint(idx) < options.Offset {
 			continue
 		}
 
-		if options.Limit != 0 && uint(idx) >= options.Offset+options.Limit { //nolint:gosec
+		if options.Limit != 0 && uint(idx) >= options.Offset+options.Limit {
 			break
 		}
 
@@ -422,8 +343,8 @@ func (n *NatsJS) Watch(
 			switch u.Operation() {
 			case jetstream.KeyValuePut:
 				action = kvstore.WatchOpUpdate
-				key, data, err = n.natsDataToOrb(table, u.Key(), u.Value())
 
+				key, data, err = n.natsDataToOrb(table, u.Key(), u.Value())
 				if err != nil {
 					continue
 				}
@@ -448,6 +369,7 @@ func (n *NatsJS) Watch(
 }
 
 // Read takes a single key and optional ReadOptions. It returns matching []*Record or an error.
+//
 // Deprecated: use Get instead.
 func (n *NatsJS) Read(key string, opts ...kvstore.ReadOption) ([]*kvstore.Record, error) {
 	options := kvstore.NewReadOptions(opts...)
@@ -467,6 +389,7 @@ func (n *NatsJS) Read(key string, opts ...kvstore.ReadOption) ([]*kvstore.Record
 }
 
 // Write takes a single key and value, and optional WriteOptions.
+//
 // Deprecated: use Set instead.
 func (n *NatsJS) Write(r *kvstore.Record, opts ...kvstore.WriteOption) error {
 	options := kvstore.NewWriteOptions(opts...)
@@ -475,6 +398,7 @@ func (n *NatsJS) Write(r *kvstore.Record, opts ...kvstore.WriteOption) error {
 }
 
 // Delete removes the record with the corresponding key from the store.
+//
 // Deprecated: use Remove instead.
 func (n *NatsJS) Delete(key string, opts ...kvstore.DeleteOption) error {
 	options := kvstore.NewDeleteOptions(opts...)
@@ -482,6 +406,7 @@ func (n *NatsJS) Delete(key string, opts ...kvstore.DeleteOption) error {
 }
 
 // List returns any keys that match, or an empty list with no error if none matched.
+//
 // Deprecated: use Keys instead.
 func (n *NatsJS) List(opts ...kvstore.ListOption) ([]string, error) {
 	options := kvstore.NewListOptions(opts...)
@@ -505,4 +430,84 @@ func (n *NatsJS) List(opts ...kvstore.ListOption) ([]string, error) {
 	}
 
 	return n.Keys(context.Background(), options.Database, options.Table, keysOpts...)
+}
+
+// orbDataToNATS converts key and value to nats key value.
+func (n *NatsJS) orbDataToNATS(table, key string, value []byte) (string, []byte, error) {
+	if n.config.JSONKeyValues {
+		b, err := n.codec.Marshal(&keyValueEnvelope{
+			Key:      key,
+			Data:     value,
+			Metadata: map[string]any{},
+		})
+		if err != nil {
+			return "", nil, err
+		}
+
+		return natsKey(table, key, n.config.KeyEncoding, n.config.BucketPerTable), b, nil
+	}
+
+	return natsKey(table, key, n.config.KeyEncoding, n.config.BucketPerTable), value, nil
+}
+
+// natsDataToOrb converts nats key value to key and value.
+func (n *NatsJS) natsDataToOrb(table, key string, value []byte) (string, []byte, error) {
+	if n.config.JSONKeyValues {
+		var envelope keyValueEnvelope
+
+		err := n.codec.Unmarshal(value, &envelope)
+		if err != nil {
+			return "", nil, err
+		}
+
+		return envelope.Key, envelope.Data, nil
+	}
+
+	return orbKey(table, key, n.config.KeyEncoding, n.config.BucketPerTable), value, nil
+}
+
+// getKVStore gets or creates a KeyValue store for the given database and table.
+func (n *NatsJS) getKVStore(ctx context.Context, database, table string) (jetstream.KeyValue, error) {
+	if n.js == nil {
+		return nil, errors.New("not connected to NATS")
+	}
+
+	// Use default database/table if not provided
+	if database == "" {
+		database = n.config.Database
+	}
+
+	if table == "" {
+		table = n.config.Table
+	}
+
+	bucketName := bucketName(database, table, n.config.BucketPerTable)
+
+	// Check if we already have this KV store
+	if kv, ok := n.buckets.Get(bucketName); ok {
+		return kv, nil
+	}
+
+	// Try to get existing bucket
+	kv, err := n.js.KeyValue(ctx, bucketName)
+	if err == nil {
+		n.buckets.Set(bucketName, kv)
+		return kv, nil
+	}
+
+	// Create a new bucket if it doesn't exist
+	kv, err = n.js.CreateKeyValue(ctx, jetstream.KeyValueConfig{
+		Bucket:       bucketName,
+		Description:  n.config.BucketDescription,
+		MaxValueSize: -1, // No limit
+		History:      1,  // Only keep the latest value
+		TTL:          0,  // No expiration
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to create KV bucket: %w", err)
+	}
+
+	n.buckets.Set(bucketName, kv)
+
+	return kv, nil
 }

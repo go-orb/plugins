@@ -20,8 +20,8 @@ func isValidChar(c byte) bool {
 }
 
 func isValidNameText(s string) bool {
-	for _, c := range s {
-		if !isValidChar(byte(c)) {
+	for i := range len(s) {
+		if !isValidChar(s[i]) {
 			return false
 		}
 	}

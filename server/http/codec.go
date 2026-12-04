@@ -68,7 +68,8 @@ func (s *Server) decodeBody(resp http.ResponseWriter, request *http.Request, msg
 		return "", ErrContentTypeNotSupported
 	}
 
-	if err := codec.NewDecoder(body).Decode(msg); err != nil {
+	err = codec.NewDecoder(body).Decode(msg)
+	if err != nil {
 		s.logger.Debug("Request failed, failed to decode body", "error", err)
 		return "", fmt.Errorf("decode content type '%s': %w", contentType, err)
 	}
@@ -77,8 +78,8 @@ func (s *Server) decodeBody(resp http.ResponseWriter, request *http.Request, msg
 }
 
 // encodeBody takes the return proto type and encodes it into the response.
-func (s *Server) encodeBody(w http.ResponseWriter, r *http.Request, v any) error {
-	contentType := w.Header().Get(headers.ContentType)
+func (s *Server) encodeBody(resp http.ResponseWriter, r *http.Request, val any) error {
+	contentType := resp.Header().Get(headers.ContentType)
 	if len(contentType) == 0 {
 		contentType = headers.JSONContentType
 	}
@@ -94,7 +95,7 @@ func (s *Server) encodeBody(w http.ResponseWriter, r *http.Request, v any) error
 		return ErrContentTypeNotSupported
 	}
 
-	nw := w.(io.Writer) //nolint:errcheck
+	nw := resp.(io.Writer) //nolint:errcheck
 
 	// Gzip compress response if needed.
 	aeHeader := r.Header.Get(headers.AcceptEncoding)
@@ -102,13 +103,14 @@ func (s *Server) encodeBody(w http.ResponseWriter, r *http.Request, v any) error
 	gzipEnabled := s.config.Gzip || strings.Contains(reHeader, headers.GzipContentEncoding)
 
 	if gzipEnabled && strings.Contains(aeHeader, headers.GzipContentEncoding) {
-		w.Header().Set(headers.ContentEncoding, headers.GzipContentEncoding)
+		resp.Header().Set(headers.ContentEncoding, headers.GzipContentEncoding)
 
-		nw = gzip.NewWriter(w)
+		nw = gzip.NewWriter(resp)
 		defer nw.(io.Closer).Close() //nolint:errcheck
 	}
 
-	if err := codec.NewEncoder(nw).Encode(v); err != nil {
+	err = codec.NewEncoder(nw).Encode(val)
+	if err != nil {
 		s.logger.Debug("Request failed, failed to encode response", "error", err)
 		return err
 	}

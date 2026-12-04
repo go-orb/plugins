@@ -50,7 +50,7 @@ func createServer() (log.Logger, event.Client, context.CancelFunc, error) {
 
 	// Sometimes the nats server has isssues with starting, so we attempt 5
 	// times.
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		cfg, err := natsjs.NewConfig(natsjs.WithURL(addr), event.WithCodecs(codecReg))
 		if err != nil {
 			log.Error("failed to create config", err)
@@ -79,7 +79,9 @@ func createServer() (log.Logger, event.Client, context.CancelFunc, error) {
 }
 
 func getFreeLocalhostAddress() (string, error) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+	var lc net.ListenConfig
+
+	l, err := lc.Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		return "", err
 	}
@@ -92,7 +94,7 @@ func natsServer() (string, context.CancelFunc, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	host := strings.Split(addr, ":")[0]
+	host, _, _ := strings.Cut(addr, ":")
 	port, _ := strconv.Atoi(strings.Split(addr, ":")[1]) //nolint:errcheck
 
 	natsCmd, err := filepath.Abs(filepath.Join("../test/bin/", runtime.GOOS+"_"+runtime.GOARCH, "nats-server"))
@@ -101,8 +103,10 @@ func natsServer() (string, context.CancelFunc, error) {
 	}
 
 	args := []string{"--addr", host, "--port", strconv.Itoa(port), "-js"}
-	cmd := exec.Command(natsCmd, args...)
-	if err := cmd.Start(); err != nil {
+	cmd := exec.CommandContext(context.Background(), natsCmd, args...)
+
+	err = cmd.Start()
+	if err != nil {
 		return addr, nil, fmt.Errorf("failed starting command: %w", err)
 	}
 
@@ -112,11 +116,13 @@ func natsServer() (string, context.CancelFunc, error) {
 		}
 
 		if runtime.GOOS == "windows" {
-			if err := cmd.Process.Kill(); err != nil {
+			err := cmd.Process.Kill()
+			if err != nil {
 				return
 			}
 		} else { // interrupt is not supported in windows
-			if err := cmd.Process.Signal(os.Interrupt); err != nil {
+			err := cmd.Process.Signal(os.Interrupt)
+			if err != nil {
 				return
 			}
 		}

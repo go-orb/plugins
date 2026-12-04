@@ -22,6 +22,8 @@ func nodeKey(s registry.ServiceNode) string {
 }
 
 type dataStore struct {
+	sync.RWMutex
+
 	logger log.Logger
 
 	registry registry.Registry
@@ -32,9 +34,8 @@ type dataStore struct {
 	watchCancel context.CancelFunc
 
 	startOnce sync.Once
-	sync.RWMutex
 
-	regCount int64
+	regCount atomic.Int64
 }
 
 // populate initializes the cache with services from the registry.
@@ -84,6 +85,7 @@ func (d *dataStore) startWatching(ctx context.Context) error {
 
 	// Create a context for this watcher.
 	var watchCtx context.Context
+
 	watchCtx, d.watchCancel = context.WithCancel(ctx)
 
 	d.watcher, err = d.registry.Watch(watchCtx)
@@ -129,7 +131,8 @@ func (d *dataStore) watch(ctx context.Context) {
 		case registry.Delete:
 			d.logger.Trace("deregister from watcher")
 
-			if err := d.deregisterServiceNode(result.Node); err != nil {
+			err := d.deregisterServiceNode(result.Node)
+			if err != nil {
 				d.logger.Warn("deregistering service from watcher", "error", err)
 			}
 		default:
@@ -207,7 +210,8 @@ func (d *dataStore) start(ctx context.Context, logger log.Logger, registry regis
 		d.registry = registry
 
 		// Start watching for updates.
-		if err := d.startWatching(ctx); err != nil {
+		err := d.startWatching(ctx)
+		if err != nil {
 			d.logger.Warn("Failed to start watching registry", "error", err)
 			return
 		}
@@ -215,13 +219,13 @@ func (d *dataStore) start(ctx context.Context, logger log.Logger, registry regis
 		d.populate(ctx)
 	})
 
-	atomic.AddInt64(&d.regCount, 1)
+	d.regCount.Add(1)
 }
 
 func (d *dataStore) stop(_ context.Context) {
-	atomic.AddInt64(&d.regCount, -1)
+	d.regCount.Add(-1)
 
-	if atomic.LoadInt64(&d.regCount) == 0 {
+	if d.regCount.Load() == 0 {
 		d.watchCancel()
 	}
 }

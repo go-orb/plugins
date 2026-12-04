@@ -67,7 +67,8 @@ func (c *Registry) Start(ctx context.Context) error {
 	c.ctx = ctx
 
 	// Start the kvstore
-	if err := c.kvstore.Start(ctx); err != nil {
+	err := c.kvstore.Start(ctx)
+	if err != nil {
 		return err
 	}
 
@@ -83,7 +84,8 @@ func (c *Registry) Start(ctx context.Context) error {
 func (c *Registry) Stop(ctx context.Context) error {
 	// Stop the cache first
 	if c.config.Cache {
-		if err := c.cache.Stop(ctx); err != nil {
+		err := c.cache.Stop(ctx)
+		if err != nil {
 			c.logger.Warn("Error stopping cache", "error", err)
 		}
 	}
@@ -111,7 +113,8 @@ func (c *Registry) Deregister(ctx context.Context, serviceNode registry.ServiceN
 
 // Register registers a service within the registry.
 func (c *Registry) Register(ctx context.Context, serviceNode registry.ServiceNode) error {
-	if err := serviceNode.Valid(); err != nil {
+	err := serviceNode.Valid()
+	if err != nil {
 		return err
 	}
 
@@ -246,7 +249,9 @@ func (c *Registry) getNode(ctx context.Context, key string) (registry.ServiceNod
 	}
 
 	var svc registry.ServiceNode
-	if err := c.codec.Unmarshal(recs[0].Value, &svc); err != nil {
+
+	err = c.codec.Unmarshal(recs[0].Value, &svc)
+	if err != nil {
 		return registry.ServiceNode{}, err
 	}
 
@@ -262,7 +267,8 @@ func Provide(
 ) (registry.Type, error) {
 	cfg := NewConfig(opts...)
 
-	if err := config.Parse(nil, registry.DefaultConfigSection, datas, &cfg); err != nil && !errors.Is(err, config.ErrNoSuchKey) {
+	err := config.Parse(nil, registry.DefaultConfigSection, datas, &cfg)
+	if err != nil && !errors.Is(err, config.ErrNoSuchKey) {
 		return registry.Type{}, err
 	}
 

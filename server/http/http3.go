@@ -52,7 +52,8 @@ func (h3 *http3server) Start() error {
 		return err
 	}
 
-	if err := h3.ServeListener(h3ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	err = h3.ServeListener(h3ln)
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 

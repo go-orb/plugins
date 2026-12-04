@@ -1,7 +1,6 @@
 // Copyright (C) 2019 Storj Labs, Inc.
 // See LICENSE for copying information.
 
-// Package memory provides a memory RPC mux that handles orb middleware.
 package memory
 
 import (
@@ -29,12 +28,12 @@ func newMux(srv *Server) *Mux {
 
 //nolint:gochecknoglobals
 var (
-	streamType  = reflect.TypeOf((*drpc.Stream)(nil)).Elem()
-	messageType = reflect.TypeOf((*drpc.Message)(nil)).Elem()
+	streamType  = reflect.TypeFor[drpc.Stream]()
+	messageType = reflect.TypeFor[drpc.Message]()
 )
 
 type rpcData struct {
-	srv      interface{}
+	srv      any
 	enc      drpc.Encoding
 	receiver drpc.Receiver
 	in1      reflect.Type
@@ -44,15 +43,16 @@ type rpcData struct {
 
 // Register associates the RPCs described by the description in the server.
 // It returns an error if there was a problem registering it.
-func (m *Mux) Register(srv interface{}, desc drpc.Description) error {
+func (m *Mux) Register(srv any, desc drpc.Description) error {
 	n := desc.NumMethods()
-	for i := 0; i < n; i++ {
+	for i := range n {
 		rpc, enc, receiver, method, ok := desc.Method(i)
 		if !ok {
 			return errs.New("Description returned invalid method for index %d", i)
 		}
 
-		if err := m.registerOne(srv, rpc, enc, receiver, method); err != nil {
+		err := m.registerOne(srv, rpc, enc, receiver, method)
+		if err != nil {
 			return err
 		}
 	}
@@ -61,7 +61,7 @@ func (m *Mux) Register(srv interface{}, desc drpc.Description) error {
 }
 
 // registerOne does the work to register a single rpc.
-func (m *Mux) registerOne(srv interface{}, rpc string, enc drpc.Encoding, receiver drpc.Receiver, method interface{}) error {
+func (m *Mux) registerOne(srv any, rpc string, enc drpc.Encoding, receiver drpc.Receiver, method any) error {
 	data := rpcData{srv: srv, enc: enc, receiver: receiver}
 
 	switch mt := reflect.TypeOf(method); {

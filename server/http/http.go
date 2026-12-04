@@ -8,7 +8,6 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"sync/atomic"
 	"time"
 
 	"log/slog"
@@ -49,7 +48,8 @@ func (s *Server) newHTTPServer(router *Router) (*httpServer, error) {
 }
 
 func (s *httpServer) Start(l net.Listener) error {
-	if err := s.Server.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	err := s.Server.Serve(l)
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 
@@ -57,7 +57,8 @@ func (s *httpServer) Start(l net.Listener) error {
 }
 
 func (s *httpServer) Stop(ctx context.Context) error {
-	if err := s.Server.Shutdown(ctx); err != nil && errors.Is(err, context.DeadlineExceeded) {
+	err := s.Server.Shutdown(ctx)
+	if err != nil && errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
 
@@ -70,8 +71,8 @@ func (s *Server) ServeHTTP(resp http.ResponseWriter, req *http.Request) {
 	// advertise HTTP/3, if enabled
 	if s.http3Server != nil {
 		// keep track of active requests for QUIC transport purposes
-		atomic.AddInt64(&s.activeRequests, 1)
-		defer atomic.AddInt64(&s.activeRequests, -1)
+		s.activeRequests.Add(1)
+		defer s.activeRequests.Add(-1)
 
 		if req.ProtoMajor < 3 {
 			err := s.http3Server.SetQUICHeaders(resp.Header())

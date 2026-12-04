@@ -32,7 +32,7 @@ func testSet2URLs(t *testing.T, urls []*url.URL) {
 	assert.Equal(t, "nats", cfg.Plugin)
 	assert.Equal(t, 600, cfg.Timeout)
 	assert.False(t, cfg.Secure)
-	assert.EqualValues(t, []string{"nats://localhost:4222"}, cfg.Addresses)
+	assert.Equal(t, []string{"nats://localhost:4222"}, cfg.Addresses)
 }
 
 func TestSet2FileJsonYaml(t *testing.T) {

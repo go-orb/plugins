@@ -1,6 +1,4 @@
 // Package orb is the protoc generator for orb.
-//
-//notlint:nosnakecase,lll
 package orb
 
 import (
@@ -117,7 +115,7 @@ func buildMethodDesc(generated *protogen.GeneratedFile, protogenMethod *protogen
 			path = replacePath(v, *s, path)
 		}
 
-		for _, field := range strings.Split(v, ".") {
+		for field := range strings.SplitSeq(v, ".") {
 			if strings.TrimSpace(field) == "" {
 				continue
 			}

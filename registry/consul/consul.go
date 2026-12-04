@@ -102,10 +102,10 @@ func newTransport(config *tls.Config) *http.Transport {
 
 	t := &http.Transport{
 		Proxy: http.ProxyFromEnvironment,
-		Dial: (&net.Dialer{
+		DialContext: (&net.Dialer{
 			Timeout:   30 * time.Second,
 			KeepAlive: 30 * time.Second,
-		}).Dial,
+		}).DialContext,
 		TLSHandshakeTimeout: 10 * time.Second,
 		TLSClientConfig:     config,
 	}
@@ -125,7 +125,8 @@ func (c *RegistryConsul) Deregister(_ context.Context, serviceNode registry.Serv
 //
 //nolint:funlen
 func (c *RegistryConsul) Register(_ context.Context, serviceNode registry.ServiceNode) error {
-	if err := serviceNode.Valid(); err != nil {
+	err := serviceNode.Valid()
+	if err != nil {
 		return err
 	}
 
@@ -215,7 +216,8 @@ func (c *RegistryConsul) Register(_ context.Context, serviceNode registry.Servic
 		}
 	}
 
-	if err := c.Client().Agent().ServiceRegister(asr); err != nil {
+	err = c.Client().Agent().ServiceRegister(asr)
+	if err != nil {
 		return err
 	}
 
@@ -225,7 +227,8 @@ func (c *RegistryConsul) Register(_ context.Context, serviceNode registry.Servic
 	}
 
 	// pass the healthcheck
-	if err := c.Client().Agent().PassTTL("service:"+asr.ID, ""); err != nil {
+	err = c.Client().Agent().PassTTL("service:"+asr.ID, "")
+	if err != nil {
 		return err
 	}
 
@@ -280,8 +283,8 @@ func (c *RegistryConsul) GetService(ctx context.Context, namespace, region, name
 		svcMeta := map[string]string{}
 
 		for k, v := range node.Service.Meta {
-			if strings.HasPrefix(k, metaPrefix) {
-				svcMeta[strings.TrimPrefix(k, metaPrefix)] = v
+			if after, ok := strings.CutPrefix(k, metaPrefix); ok {
+				svcMeta[after] = v
 			}
 		}
 
@@ -402,7 +405,8 @@ func Provide(
 ) (registry.Type, error) {
 	cfg := NewConfig(opts...)
 
-	if err := config.Parse(nil, registry.DefaultConfigSection, datas, &cfg); err != nil && !errors.Is(err, config.ErrNoSuchKey) {
+	err := config.Parse(nil, registry.DefaultConfigSection, datas, &cfg)
+	if err != nil && !errors.Is(err, config.ErrNoSuchKey) {
 		return registry.Type{}, fmt.Errorf("parse config: %w", err)
 	}
 
@@ -507,7 +511,8 @@ func (c *RegistryConsul) Start(ctx context.Context) error {
 func (c *RegistryConsul) Stop(ctx context.Context) error {
 	// Stop the cache first
 	if c.config.Cache {
-		if err := c.cache.Stop(ctx); err != nil {
+		err := c.cache.Stop(ctx)
+		if err != nil {
 			c.logger.Warn("Error stopping cache", "error", err)
 		}
 	}

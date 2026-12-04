@@ -1,4 +1,3 @@
-// Package grpc is the grpc transport for plugins/client/orb.
 package grpc
 
 import (

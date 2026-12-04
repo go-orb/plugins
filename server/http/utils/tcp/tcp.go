@@ -2,6 +2,7 @@
 package tcp
 
 import (
+	"context"
 	"crypto/tls"
 	"net"
 )
@@ -13,5 +14,5 @@ func BuildListenerTCP(addr string, tlsConf *tls.Config) (net.Listener, error) {
 		return tls.Listen("tcp", addr, tlsConf)
 	}
 
-	return net.Listen("tcp", addr)
+	return (&net.ListenConfig{}).Listen(context.Background(), "tcp", addr)
 }

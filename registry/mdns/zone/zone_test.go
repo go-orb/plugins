@@ -9,6 +9,11 @@ import (
 	"github.com/miekg/dns"
 )
 
+const (
+	testInstanceAddr = "hostname._http._tcp.local."
+	testHostName     = "testhost."
+)
+
 func MakeTestService(t *testing.T) *MDNSService {
 	t.Helper()
 	return makeServiceWithServiceName(t, "_http._tcp")
@@ -21,7 +26,7 @@ func makeServiceWithServiceName(t *testing.T, service string) *MDNSService {
 		"hostname",
 		service,
 		"local.",
-		"testhost.",
+		testHostName,
 		80, // port
 		[]net.IP{net.IP([]byte{192, 168, 0, 42}), net.ParseIP("2620:0:1000:1900:b0c2:d0b2:c411:18bc")},
 		[]string{"Local web server"},
@@ -89,7 +94,7 @@ func TestMDNSService_ServiceAddr(t *testing.T) {
 
 	if ptr, ok := recs[0].(*dns.PTR); !ok {
 		t.Errorf("recs[0] should be PTR record, got: %v, all records: %v", recs[0], recs)
-	} else if got, want := ptr.Ptr, "hostname._http._tcp.local."; got != want {
+	} else if got, want := ptr.Ptr, testInstanceAddr; got != want {
 		t.Fatalf("bad PTR record %v: got %v, want %v", ptr, got, want)
 	}
 
@@ -115,7 +120,7 @@ func TestMDNSService_ServiceAddr(t *testing.T) {
 func TestMDNSService_InstanceAddr_ANY(t *testing.T) {
 	s := MakeTestService(t)
 	q := dns.Question{
-		Name:  "hostname._http._tcp.local.",
+		Name:  testInstanceAddr,
 		Qtype: dns.TypeANY,
 	}
 	recs := s.Records(q)
@@ -139,7 +144,7 @@ func TestMDNSService_InstanceAddr_ANY(t *testing.T) {
 func TestMDNSService_InstanceAddr_SRV(t *testing.T) {
 	s := MakeTestService(t)
 	q := dns.Question{
-		Name:  "hostname._http._tcp.local.",
+		Name:  testInstanceAddr,
 		Qtype: dns.TypeSRV,
 	}
 	recs := s.Records(q)
@@ -165,7 +170,7 @@ func TestMDNSService_InstanceAddr_SRV(t *testing.T) {
 func TestMDNSService_InstanceAddr_A(t *testing.T) {
 	s := MakeTestService(t)
 	q := dns.Question{
-		Name:  "hostname._http._tcp.local.",
+		Name:  testInstanceAddr,
 		Qtype: dns.TypeA,
 	}
 	recs := s.Records(q)
@@ -184,7 +189,7 @@ func TestMDNSService_InstanceAddr_A(t *testing.T) {
 func TestMDNSService_InstanceAddr_AAAA(t *testing.T) {
 	s := MakeTestService(t)
 	q := dns.Question{
-		Name:  "hostname._http._tcp.local.",
+		Name:  testInstanceAddr,
 		Qtype: dns.TypeAAAA,
 	}
 	recs := s.Records(q)
@@ -208,7 +213,7 @@ func TestMDNSService_InstanceAddr_AAAA(t *testing.T) {
 func TestMDNSService_InstanceAddr_TXT(t *testing.T) {
 	s := MakeTestService(t)
 	q := dns.Question{
-		Name:  "hostname._http._tcp.local.",
+		Name:  testInstanceAddr,
 		Qtype: dns.TypeTXT,
 	}
 	recs := s.Records(q)
@@ -231,10 +236,10 @@ func TestMDNSService_HostNameQuery(t *testing.T) {
 		want []dns.RR
 	}{
 		{
-			dns.Question{Name: "testhost.", Qtype: dns.TypeA},
+			dns.Question{Name: testHostName, Qtype: dns.TypeA},
 			[]dns.RR{&dns.A{
-				Hdr: dns.RR_Header{ //nolint:nosnakecase
-					Name:   "testhost.",
+				Hdr: dns.RR_Header{
+					Name:   testHostName,
 					Rrtype: dns.TypeA,
 					Class:  dns.ClassINET,
 					Ttl:    120,
@@ -243,10 +248,10 @@ func TestMDNSService_HostNameQuery(t *testing.T) {
 			}},
 		},
 		{
-			dns.Question{Name: "testhost.", Qtype: dns.TypeAAAA},
+			dns.Question{Name: testHostName, Qtype: dns.TypeAAAA},
 			[]dns.RR{&dns.AAAA{
-				Hdr: dns.RR_Header{ //nolint:nosnakecase
-					Name:   "testhost.",
+				Hdr: dns.RR_Header{
+					Name:   testHostName,
 					Rrtype: dns.TypeAAAA,
 					Class:  dns.ClassINET,
 					Ttl:    120,

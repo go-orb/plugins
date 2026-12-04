@@ -64,6 +64,7 @@ func GenerateFile(plugin *protogen.Plugin, file *protogen.File, conf Config) {
 
 type drpc struct {
 	*protogen.GeneratedFile
+
 	file *protogen.File
 }
 
@@ -232,18 +233,22 @@ func (d *drpc) generateEncoding(conf Config) {
 func (d *drpc) generateService(service *protogen.Service) {
 	// Server interface
 	d.P("type ", d.ServerIface(service), " interface {")
+
 	for _, method := range service.Methods {
 		d.P(d.generateServerSignature(method))
 	}
+
 	d.P("}")
 	d.P()
 
 	// Server Unimplemented struct
 	d.P("type ", d.ServerUnimpl(service), " struct {}")
 	d.P()
+
 	for _, method := range service.Methods {
 		d.generateUnimplementedServerMethod(method)
 	}
+
 	d.P()
 
 	// Server description.
@@ -253,12 +258,14 @@ func (d *drpc) generateService(service *protogen.Service) {
 	d.P()
 	d.P("func (", d.ServerDesc(service), ") Method(n int) (string, ", d.Ident("storj.io/drpc", "Encoding"), ", ", d.Ident("storj.io/drpc", "Receiver"), ", interface{}, bool) {")
 	d.P("switch n {")
+
 	for i, method := range service.Methods {
 		d.P("case ", i, ":")
 		d.P("return ", d.RPCGoString(method), ", ", d.EncodingName(), "{}, ")
 		d.generateServerReceiver(method)
 		d.P("}, ", d.ServerIface(service), ".", method.GoName, ", true")
 	}
+
 	d.P("default:")
 	d.P(`return "", nil, nil, nil, false`)
 	d.P("}")
@@ -277,51 +284,64 @@ func (d *drpc) generateService(service *protogen.Service) {
 
 func (d *drpc) generateServerSignature(method *protogen.Method) string {
 	var reqArgs []string
+
 	ret := "error"
+
 	if !method.Desc.IsStreamingServer() && !method.Desc.IsStreamingClient() {
 		reqArgs = append(reqArgs, d.Ident("context", "Context"))
 		ret = "(*" + d.OutputType(method) + ", error)"
 	}
+
 	if !method.Desc.IsStreamingClient() {
 		reqArgs = append(reqArgs, "*"+d.InputType(method))
 	}
+
 	if method.Desc.IsStreamingServer() || method.Desc.IsStreamingClient() {
 		reqArgs = append(reqArgs, d.ServerStreamIface(method))
 	}
+
 	return method.GoName + "(" + strings.Join(reqArgs, ", ") + ") " + ret
 }
 
 func (d *drpc) generateUnimplementedServerMethod(method *protogen.Method) {
 	d.P("func (s *", d.ServerUnimpl(method.Parent), ") ", d.generateServerSignature(method), " {")
+
 	if !method.Desc.IsStreamingServer() && !method.Desc.IsStreamingClient() {
 		d.P("return nil, ", d.Ident("storj.io/drpc/drpcerr", "WithCode"), "(", d.Ident("errors", "New"), "(\"Unimplemented\"), ", d.Ident("storj.io/drpc/drpcerr", "Unimplemented"), ")")
 	} else {
 		d.P("return ", d.Ident("storj.io/drpc/drpcerr", "WithCode"), "(", d.Ident("errors", "New"), "(\"Unimplemented\"), ", d.Ident("storj.io/drpc/drpcerr", "Unimplemented"), ")")
 	}
+
 	d.P("}")
 	d.P()
 }
 
 func (d *drpc) generateServerReceiver(method *protogen.Method) {
 	d.P("func (srv interface{}, ctx " + d.Ident("context", "Context") + ", in1, in2 interface{}) (" + d.Ident("storj.io/drpc", "Message") + ", error) {")
+
 	if !method.Desc.IsStreamingServer() && !method.Desc.IsStreamingClient() {
 		d.P("return srv.(", d.ServerIface(method.Parent), ").")
 	} else {
 		d.P("return nil, srv.(", d.ServerIface(method.Parent), ").")
 	}
+
 	d.P(method.GoName, "(")
 
 	n := 1
+
 	if !method.Desc.IsStreamingServer() && !method.Desc.IsStreamingClient() {
 		d.P("ctx,")
 	}
+
 	if !method.Desc.IsStreamingClient() {
 		d.P("in", n, ".(*", d.InputType(method), "),")
 		n++
 	}
+
 	if method.Desc.IsStreamingServer() || method.Desc.IsStreamingClient() {
 		d.P("&", d.ServerStreamImpl(method), "{in", n, ".(", d.Ident("storj.io/drpc", "Stream"), ")},")
 	}
+
 	d.P(")")
 }
 
@@ -333,15 +353,19 @@ func (d *drpc) generateServerMethod(method *protogen.Method) {
 	// Stream auxiliary types and methods.
 	d.P("type ", d.ServerStreamIface(method), " interface {")
 	d.P(d.Ident("storj.io/drpc", "Stream"))
+
 	if genSend {
 		d.P("Send(*", d.OutputType(method), ") error")
 	}
+
 	if genSendAndClose {
 		d.P("SendAndClose(*", d.OutputType(method), ") error")
 	}
+
 	if genRecv {
 		d.P("Recv() (*", d.InputType(method), ", error)")
 	}
+
 	d.P("}")
 	d.P()
 

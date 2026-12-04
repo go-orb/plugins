@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -205,7 +206,7 @@ func (s *Suite) TestConsumeWithGroup() {
 	s.Require().NoError(err)
 
 	// Publish multiple messages
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		err = s.handler.Publish(ctx, topic, payload)
 		s.Require().NoError(err)
 	}
@@ -232,9 +233,10 @@ func (s *Suite) TestMultipleConsumers() {
 
 	// Create multiple consumers
 	const numConsumers = 3
+
 	channels := make([]<-chan event.Event, numConsumers)
 
-	for i := 0; i < numConsumers; i++ {
+	for i := range numConsumers {
 		ch, err := s.handler.Consume(topic)
 		s.Require().NoError(err)
 
@@ -339,6 +341,7 @@ func (s *Suite) TestConsumeWithAckWait() {
 
 	// Message should be redelivered after ack wait time
 	start := time.Now()
+
 	select {
 	case msg := <-evtChan:
 		elapsed := time.Since(start)
@@ -378,12 +381,8 @@ func (s *Suite) TestConcurrentPublishConsume() {
 	)
 
 	// Start receiver goroutine
-	wg.Add(1)
-
-	go func() {
-		defer wg.Done()
-
-		for i := 0; i < numMessages; i++ {
+	wg.Go(func() {
+		for range numMessages {
 			select {
 			case msg := <-evtChan:
 				mu.Lock()
@@ -394,20 +393,16 @@ func (s *Suite) TestConcurrentPublishConsume() {
 				return
 			}
 		}
-	}()
+	})
 
 	// Publish messages concurrently
-	for i := 0; i < numMessages; i++ {
-		wg.Add(1)
-
-		go func(id int) {
-			defer wg.Done()
-
-			payload := []byte(fmt.Sprintf("concurrent message %d", id))
+	for i := range numMessages {
+		wg.Go(func() {
+			payload := []byte(fmt.Sprintf("concurrent message %d", i))
 			err := s.handler.Publish(ctx, topic, payload)
 
 			s.NoError(err)
-		}(i)
+		})
 	}
 
 	wg.Wait()
@@ -429,10 +424,7 @@ func (s *Suite) TestErrorHandling() {
 	s.Require().Error(err, "Should error on empty topic")
 
 	// Test with invalid group name (too long)
-	longGroup := ""
-	for i := 0; i < 1000; i++ {
-		longGroup += "a"
-	}
+	longGroup := strings.Repeat("a", 1000)
 
 	_, err = s.handler.Consume("topic", event.WithGroup(longGroup))
 	s.Require().Error(err, "Should error with very long group name")
@@ -622,8 +614,7 @@ func (s *Suite) BenchmarkConsume(b *testing.B) {
 	s.SetT(&testing.T{})
 	s.SetupSuite()
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := b.Context()
 
 	topic := "bench_consume"
 	payload := []byte("consume benchmark message")

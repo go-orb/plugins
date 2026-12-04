@@ -60,13 +60,15 @@ func (s *Source) Read(myURL *url.URL) (map[string]any, error) {
 	}
 
 	defer func() {
-		if err := resp.Body.Close(); err != nil {
+		err := resp.Body.Close()
+		if err != nil {
 			log.Error("Error while closing the body", "url", myURL.String(), "error", err)
 		}
 	}()
 
 	if resp.StatusCode != http.StatusOK {
-		if _, err := io.Copy(io.Discard, resp.Body); err != nil {
+		_, err = io.Copy(io.Discard, resp.Body)
+		if err != nil {
 			log.Error("Error while closing the body", "url", myURL.String(), "error", err)
 		}
 
@@ -75,7 +77,8 @@ func (s *Source) Read(myURL *url.URL) (map[string]any, error) {
 
 	result := map[string]any{}
 
-	if err := decoder.NewDecoder(resp.Body).Decode(&result); err != nil {
+	err = decoder.NewDecoder(resp.Body).Decode(&result)
+	if err != nil {
 		return nil, err
 	}
 

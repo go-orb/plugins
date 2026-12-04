@@ -72,9 +72,7 @@ func (t *Transport) Request(ctx context.Context, infos client.RequestInfos, req 
 
 	// Retrieve metadata from memory.
 	if opts.ResponseMetadata != nil {
-		for k, v := range outMd {
-			opts.ResponseMetadata[k] = v
-		}
+		maps.Copy(opts.ResponseMetadata, outMd)
 	}
 
 	return err
@@ -100,7 +98,7 @@ func (t *Transport) Stream(
 	}
 
 	// Set the connection timeout
-	ctx, _ = context.WithTimeout(ctx, opts.ConnectionTimeout) //nolint:govet
+	ctx, cancel := context.WithTimeout(ctx, opts.ConnectionTimeout)
 
 	ctx, outMd := metadata.WithOutgoing(ctx)
 	ctx, inMd := metadata.WithIncoming(ctx)
@@ -109,15 +107,33 @@ func (t *Transport) Stream(
 	inMd["Content-Type"] = opts.ContentType
 
 	stream, err := server.Stream(ctx, infos, opts)
+	if err != nil {
+		cancel()
+
+		return nil, err
+	}
 
 	// Retrieve metadata from memory.
 	if opts.ResponseMetadata != nil {
-		for k, v := range outMd {
-			opts.ResponseMetadata[k] = v
-		}
+		maps.Copy(opts.ResponseMetadata, outMd)
 	}
 
-	return stream, err
+	return &cancelStream{
+		StreamIface: stream,
+		cancel:      cancel,
+	}, nil
+}
+
+type cancelStream struct {
+	client.StreamIface[any, any]
+
+	cancel context.CancelFunc
+}
+
+func (s *cancelStream) Close() error {
+	defer s.cancel()
+
+	return s.StreamIface.Close()
 }
 
 // NewTransport creates a Transport.

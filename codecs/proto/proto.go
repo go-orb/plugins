@@ -32,7 +32,7 @@ func (p *Proto) ContentTypes() []string {
 }
 
 // Marshal encodes "value" into Proto.
-func (p *Proto) Marshal(value interface{}) ([]byte, error) {
+func (p *Proto) Marshal(value any) ([]byte, error) {
 	message, ok := value.(proto.Message)
 	if !ok {
 		return nil, errors.New("unable to marshal non proto field")
@@ -42,7 +42,7 @@ func (p *Proto) Marshal(value interface{}) ([]byte, error) {
 }
 
 // Unmarshal decodes proto "data" into "value".
-func (p *Proto) Unmarshal(data []byte, value interface{}) error {
+func (p *Proto) Unmarshal(data []byte, value any) error {
 	message, ok := value.(proto.Message)
 	if !ok {
 		return errors.New("unable to unmarshal non proto field")
@@ -53,7 +53,7 @@ func (p *Proto) Unmarshal(data []byte, value interface{}) error {
 
 // NewDecoder returns a Decoder which reads proto stream from "reader".
 func (p *Proto) NewDecoder(reader io.Reader) codecs.Decoder {
-	return codecs.DecoderFunc(func(value interface{}) error {
+	return codecs.DecoderFunc(func(value any) error {
 		buffer, err := io.ReadAll(reader)
 		if err != nil {
 			return err
@@ -65,7 +65,7 @@ func (p *Proto) NewDecoder(reader io.Reader) codecs.Decoder {
 
 // NewEncoder returns an Encoder which writes proto stream into "writer".
 func (p *Proto) NewEncoder(writer io.Writer) codecs.Encoder {
-	return codecs.EncoderFunc(func(value interface{}) error {
+	return codecs.EncoderFunc(func(value any) error {
 		buffer, err := p.Marshal(value)
 		if err != nil {
 			return err

@@ -2,6 +2,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math/rand"
@@ -125,20 +126,24 @@ func NewServer(config *Config, logger log.Logger) (*Server, error) { //nolint:go
 	connIPv4 := ipv4.NewPacketConn(ipv4List)
 	connIPv6 := ipv6.NewPacketConn(ipv6List)
 
-	if err := connIPv4.SetMulticastLoopback(true); err != nil {
+	err := connIPv4.SetMulticastLoopback(true)
+	if err != nil {
 		return nil, err
 	}
 
-	if err := connIPv6.SetMulticastLoopback(true); err != nil {
+	err = connIPv6.SetMulticastLoopback(true)
+	if err != nil {
 		return nil, err
 	}
 
 	if config.Iface != nil { //nolint:nestif
-		if err := connIPv4.JoinGroup(config.Iface, &net.UDPAddr{IP: MDNSGroupIPv4}); err != nil {
+		err = connIPv4.JoinGroup(config.Iface, &net.UDPAddr{IP: MDNSGroupIPv4})
+		if err != nil {
 			return nil, err
 		}
 
-		if err := connIPv6.JoinGroup(config.Iface, &net.UDPAddr{IP: MDNSGroupIPv6}); err != nil {
+		err = connIPv6.JoinGroup(config.Iface, &net.UDPAddr{IP: MDNSGroupIPv6})
+		if err != nil {
 			return nil, err
 		}
 	} else {
@@ -152,12 +157,16 @@ func NewServer(config *Config, logger log.Logger) (*Server, error) { //nolint:go
 
 		for _, iface := range ifaces {
 			i := iface
-			if err := connIPv4.JoinGroup(&i, &net.UDPAddr{IP: MDNSGroupIPv4}); err != nil {
+
+			err = connIPv4.JoinGroup(&i, &net.UDPAddr{IP: MDNSGroupIPv4})
+			if err != nil {
 				continue
 			}
 
 			i = iface
-			if err := connIPv6.JoinGroup(&i, &net.UDPAddr{IP: MDNSGroupIPv6}); err != nil {
+
+			err = connIPv6.JoinGroup(&i, &net.UDPAddr{IP: MDNSGroupIPv6})
+			if err != nil {
 				continue
 			}
 
@@ -205,7 +214,8 @@ func (s *Server) Shutdown() error {
 	s.shutdown = true
 	close(s.shutdownCh)
 
-	if err := s.unregister(); err != nil {
+	err := s.unregister()
+	if err != nil {
 		return err
 	}
 
@@ -214,18 +224,44 @@ func (s *Server) Shutdown() error {
 	var gerr error
 
 	if s.ipv4List != nil {
-		if err := s.ipv4List.Close(); err != nil {
+		err := s.ipv4List.Close()
+		if err != nil {
 			gerr = fmt.Errorf("close IPv4 UDP connection: %w", err)
 		}
 	}
 
 	if s.ipv6List != nil {
-		if err := s.ipv6List.Close(); err != nil {
+		err := s.ipv6List.Close()
+		if err != nil {
 			gerr = fmt.Errorf("close IPv4 UDP connection: %w", err)
 		}
 	}
 
 	return gerr
+}
+
+// SendMulticast us used to send a multicast response packet.
+func (s *Server) SendMulticast(msg *dns.Msg) error {
+	buf, err := msg.Pack()
+	if err != nil {
+		return err
+	}
+
+	if s.ipv4List != nil {
+		_, err = s.ipv4List.WriteToUDP(buf, IPv4Addr)
+		if err != nil {
+			return err
+		}
+	}
+
+	if s.ipv6List != nil {
+		_, err = s.ipv6List.WriteToUDP(buf, IPv6Addr)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // recv is a long running routine to receive packets from an interface.
@@ -249,7 +285,8 @@ func (s *Server) recv(c *net.UDPConn) {
 			continue
 		}
 
-		if err := s.parsePacket(buf[:n], from); err != nil {
+		err = s.parsePacket(buf[:n], from)
+		if err != nil {
 			s.logger.Error("[ERR] mdns: Failed to handle query", "error", err)
 		}
 	}
@@ -258,7 +295,9 @@ func (s *Server) recv(c *net.UDPConn) {
 // parsePacket is used to parse an incoming packet.
 func (s *Server) parsePacket(packet []byte, from net.Addr) error {
 	var msg dns.Msg
-	if err := msg.Unpack(packet); err != nil {
+
+	err := msg.Unpack(packet)
+	if err != nil {
 		s.logger.Error("[ERR] mdns: Failed to unpack packet", "error", err)
 		return err
 	}
@@ -361,13 +400,15 @@ func (s *Server) handleQuery(query *dns.Msg, from net.Addr) error {
 	}
 
 	if mresp := resp(false); mresp != nil {
-		if err := s.sendResponse(mresp, from); err != nil {
+		err := s.sendResponse(mresp, from)
+		if err != nil {
 			return fmt.Errorf("mdns: error sending multicast response: %w", err)
 		}
 	}
 
 	if uresp := resp(true); uresp != nil {
-		if err := s.sendResponse(uresp, from); err != nil {
+		err := s.sendResponse(uresp, from)
+		if err != nil {
 			return fmt.Errorf("mdns: error sending unicast response: %w", err)
 		}
 	}
@@ -443,8 +484,9 @@ func (s *Server) probe() {
 
 	randomizer := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
 
-	for i := 0; i < 3; i++ {
-		if err := s.SendMulticast(msg); err != nil {
+	for range 3 {
+		err := s.SendMulticast(msg)
+		if err != nil {
 			s.logger.Error("[ERR] mdns: failed to send probe", "error", err)
 		}
 
@@ -471,10 +513,12 @@ func (s *Server) probe() {
 	timeout := 1 * time.Second
 	timer := time.NewTimer(timeout)
 
-	for i := 0; i < 3; i++ {
-		if err := s.SendMulticast(resp); err != nil {
+	for range 3 {
+		err := s.SendMulticast(resp)
+		if err != nil {
 			s.logger.Error("[ERR] mdns: failed to send announcement", "error", err)
 		}
+
 		select {
 		case <-timer.C:
 			timeout *= 2
@@ -484,28 +528,6 @@ func (s *Server) probe() {
 			return
 		}
 	}
-}
-
-// SendMulticast us used to send a multicast response packet.
-func (s *Server) SendMulticast(msg *dns.Msg) error {
-	buf, err := msg.Pack()
-	if err != nil {
-		return err
-	}
-
-	if s.ipv4List != nil {
-		if _, err := s.ipv4List.WriteToUDP(buf, IPv4Addr); err != nil {
-			return err
-		}
-	}
-
-	if s.ipv6List != nil {
-		if _, err := s.ipv6List.WriteToUDP(buf, IPv6Addr); err != nil {
-			return err
-		}
-	}
-
-	return nil
 }
 
 // sendResponse is used to send a response packet.
@@ -535,7 +557,8 @@ func (s *Server) sendResponse(resp *dns.Msg, from net.Addr) error {
 	// Sending two responses is OK
 	if s.config.LocalhostChecking && addr.IP.Equal(s.outboundIP) {
 		// ignore any errors, this is best efforts
-		if _, err = conn.WriteToUDP(buf, &net.UDPAddr{IP: backupTarget, Port: addr.Port}); err != nil {
+		_, err = conn.WriteToUDP(buf, &net.UDPAddr{IP: backupTarget, Port: addr.Port})
+		if err != nil {
 			return err
 		}
 	}
@@ -583,7 +606,9 @@ func setCustomPort(port int) {
 }
 
 func getOutboundIP() net.IP {
-	conn, err := net.Dial("udp", "8.8.8.8:80")
+	var dialer net.Dialer
+
+	conn, err := dialer.DialContext(context.Background(), "udp", "8.8.8.8:80")
 	if err != nil {
 		// no net connectivity maybe so fallback
 		return nil

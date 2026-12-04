@@ -2,6 +2,7 @@ package orb
 
 import (
 	"context"
+	"maps"
 	"sync"
 
 	"github.com/go-orb/go-orb/client"
@@ -82,10 +83,10 @@ func (r *TransportRegistry) Range(fn func(name string, factory TransportFactory)
 	}
 
 	r.mu.RLock()
+
 	snapshot := make(map[string]TransportFactory, len(r.transports))
-	for k, v := range r.transports {
-		snapshot[k] = v
-	}
+	maps.Copy(snapshot, r.transports)
+
 	r.mu.RUnlock()
 
 	for k, v := range snapshot {

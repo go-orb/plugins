@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const testLoopbackIP = "127.0.0.1"
+
 func TestYeet(t *testing.T) {
 	t.Log(addr.GetAddress(":0"))
 }
@@ -56,7 +58,7 @@ func TestIsLocal(t *testing.T) {
 	}{
 		{"localhost", true},
 		{"localhost:8080", true},
-		{"127.0.0.1", true},
+		{testLoopbackIP, true},
 		{"127.0.0.1:1001", true},
 		{"80.1.1.1", false},
 	}
@@ -75,7 +77,7 @@ func TestExtractor(t *testing.T) {
 		expect string
 		parse  bool
 	}{
-		{"127.0.0.1", "127.0.0.1", false},
+		{testLoopbackIP, testLoopbackIP, false},
 		{"10.0.0.1", "10.0.0.1", false},
 		{"", "", true},
 		{"0.0.0.0", "", true},
@@ -100,7 +102,7 @@ func TestExtractor(t *testing.T) {
 }
 
 func TestFindIP(t *testing.T) {
-	localhost, err := net.ResolveIPAddr("ip", "127.0.0.1")
+	localhost, err := net.ResolveIPAddr("ip", testLoopbackIP)
 	require.NoError(t, err)
 	localhostIPv6, err := net.ResolveIPAddr("ip", "::1")
 	require.NoError(t, err)

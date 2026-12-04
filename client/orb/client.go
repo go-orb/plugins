@@ -52,7 +52,8 @@ func (c *Client) Stop(ctx context.Context) error {
 	hasError := false
 
 	c.transports.Range(func(_ string, t Transport) bool {
-		if err := t.Stop(ctx); err != nil {
+		err := t.Stop(ctx)
+		if err != nil {
 			c.logger.Error("failed to stop a transport", "error", err)
 
 			hasError = true
@@ -98,187 +99,6 @@ func (c *Client) SelectService(ctx context.Context, service string, opts ...clie
 	options := c.makeOptions(opts...)
 
 	return c.selectNode(ctx, service, options)
-}
-
-// selectNode returns a node for the given service.
-func (c *Client) selectNode(ctx context.Context, service string, opts *client.CallOptions) (string, string, error) {
-	if opts.URL != "" {
-		myURL, err := url.Parse(opts.URL)
-		if err != nil {
-			return "", "", orberrors.ErrBadRequest.Wrap(err)
-		}
-
-		return myURL.Host, myURL.Scheme, nil
-	}
-
-	// Resolve the service to a list of nodes in a per transport map.
-	nodes, err := c.resolveService(ctx, service, opts)
-	if err != nil {
-		c.Logger().Error("Failed to resolve service", "error", err, "service", service)
-		return "", "", err
-	}
-
-	// Run the configured Selector to get a node from the resolved nodes.
-	node, err := opts.Selector(ctx, service, nodes)
-	if err != nil {
-		c.Logger().Error("Failed to resolve service", "error", err, "service", service)
-		return "", "", err
-	}
-
-	return node.Address, node.Scheme, nil
-}
-
-// resolveService resolves a servicename to a Node with the help of the registry.
-func (c *Client) resolveService(
-	ctx context.Context,
-	service string,
-	opts *client.CallOptions,
-) ([]registry.ServiceNode, error) {
-	if service == "" {
-		return nil, client.ErrServiceArgumentEmpty
-	}
-
-	// Try to resolve the service with retries
-	var (
-		services []registry.ServiceNode
-		err      error
-	)
-
-	// Retry up to 5 times with a small delay between attempts
-	for retries := 0; retries < 5; retries++ {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-
-		if c.config.Memory != nil {
-			if _, err := c.config.Memory.ResolveMemoryServer(service); err == nil {
-				rNodes := []registry.ServiceNode{{
-					Name:    service,
-					Scheme:  "memory",
-					Address: "",
-				}}
-
-				return rNodes, nil
-			}
-		}
-
-		if opts.AnyTransport {
-			services, err = c.registry.GetService(ctx, opts.Namespace, opts.Region, service, nil)
-		} else {
-			services, err = c.registry.GetService(ctx, opts.Namespace, opts.Region, service, opts.PreferredTransports)
-		}
-
-		if err == nil && len(services) > 0 {
-			break // Service found, exit retry loop
-		}
-
-		c.logger.Debug(
-			"service resolution failed, retrying",
-			"namespace", opts.Namespace,
-			"region", opts.Region,
-			"service", service,
-			"attempt", retries+1,
-			"error", err,
-			"preferredTransports", opts.PreferredTransports,
-		)
-
-		timer := time.Duration(math.Pow(float64(retries+1), math.E)) * time.Millisecond * 100
-
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(timer):
-		}
-	}
-
-	if err != nil {
-		c.logger.Warn("service resolution failed after retries", "service", service, "error", err)
-		return nil, err
-	}
-
-	if len(services) == 0 {
-		return nil, fmt.Errorf("no instances found for service: %s", service)
-	}
-
-	return services, nil
-}
-
-func (c *Client) makeOptions(opts ...client.CallOption) *client.CallOptions {
-	// Construct CallOptions, use the client's config as base.
-	callOpts := &client.CallOptions{
-		Accept:              c.config.Config.Accept,
-		ContentType:         c.config.Config.ContentType,
-		PreferredTransports: c.config.Config.PreferredTransports,
-		AnyTransport:        c.config.Config.AnyTransport,
-		Selector:            c.config.Config.Selector,
-		DialTimeout:         time.Duration(c.config.Config.DialTimeout),
-		ConnectionTimeout:   time.Duration(c.config.Config.ConnectionTimeout),
-		RequestTimeout:      time.Duration(c.config.Config.RequestTimeout),
-		StreamTimeout:       time.Duration(c.config.Config.StreamTimeout),
-		ConnClose:           false,
-		TLSConfig:           c.config.Config.TLSConfig,
-
-		Metadata:         map[string]string{},
-		ResponseMetadata: map[string]string{},
-
-		RetryFunc:          client.DefaultCallOptionsRetryFunc,
-		Retries:            client.DefaultCallOptionsRetries,
-		MaxCallRecvMsgSize: client.DefaultMaxCallRecvMsgSize,
-		MaxCallSendMsgSize: client.DefaultMaxCallSendMsgSize,
-
-		Namespace: c.config.Config.Namespace,
-		Region:    c.config.Config.Region,
-	}
-
-	// Apply options.
-	for _, o := range opts {
-		o(callOpts)
-	}
-
-	return callOpts
-}
-
-func (c *Client) transport(transport string) (Transport, error) {
-	c.transportLock.Lock()
-	defer c.transportLock.Unlock()
-
-	// Try to fetch the transport from the internal registry.
-	transportInstance, ok := c.transports.Get(transport)
-	if ok {
-		return transportInstance, nil
-	}
-
-	// Failed to get it from the registry, try to create a new one.
-	tcreator, ok := c.config.Transports.Get(transport)
-	if !ok {
-		c.logger.Error("Failed to get a transport creator", slog.String("transport", transport))
-
-		return nil, orberrors.ErrInternalServerError.Wrap(
-			fmt.Errorf("%w: %s", client.ErrFailedToCreateTransport, transport),
-		)
-	}
-
-	transportInstance, err := tcreator(c.logger.With("transport", transport), &c.config)
-	if err != nil {
-		c.logger.Error(
-			"Failed to create a transport",
-			slog.String("transport", transport),
-			slog.Any("error", err),
-		)
-
-		return nil, orberrors.ErrInternalServerError.Wrap(
-			fmt.Errorf("%w: %s", client.ErrFailedToCreateTransport, transport),
-		)
-	}
-
-	if err := transportInstance.Start(); err != nil {
-		return nil, orberrors.From(err)
-	}
-
-	// Store the transport for later use.
-	c.transports.Set(transport, transportInstance)
-
-	return transportInstance, nil
 }
 
 // Request does the actual call.
@@ -360,13 +180,196 @@ func (c *Client) Stream(
 	return stream, nil
 }
 
+// selectNode returns a node for the given service.
+func (c *Client) selectNode(ctx context.Context, service string, opts *client.CallOptions) (string, string, error) {
+	if opts.URL != "" {
+		myURL, err := url.Parse(opts.URL)
+		if err != nil {
+			return "", "", orberrors.ErrBadRequest.Wrap(err)
+		}
+
+		return myURL.Host, myURL.Scheme, nil
+	}
+
+	// Resolve the service to a list of nodes in a per transport map.
+	nodes, err := c.resolveService(ctx, service, opts)
+	if err != nil {
+		c.Logger().Error("Failed to resolve service", "error", err, "service", service)
+		return "", "", err
+	}
+
+	// Run the configured Selector to get a node from the resolved nodes.
+	node, err := opts.Selector(ctx, service, nodes)
+	if err != nil {
+		c.Logger().Error("Failed to resolve service", "error", err, "service", service)
+		return "", "", err
+	}
+
+	return node.Address, node.Scheme, nil
+}
+
+// resolveService resolves a servicename to a Node with the help of the registry.
+func (c *Client) resolveService(
+	ctx context.Context,
+	service string,
+	opts *client.CallOptions,
+) ([]registry.ServiceNode, error) {
+	if service == "" {
+		return nil, client.ErrServiceArgumentEmpty
+	}
+
+	// Try to resolve the service with retries
+	var (
+		services []registry.ServiceNode
+		err      error
+	)
+
+	// Retry up to 5 times with a small delay between attempts
+	for retries := range 5 {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+
+		if c.config.Memory != nil {
+			_, memErr := c.config.Memory.ResolveMemoryServer(service)
+			if memErr == nil {
+				rNodes := []registry.ServiceNode{{
+					Name:    service,
+					Scheme:  "memory",
+					Address: "",
+				}}
+
+				return rNodes, nil
+			}
+		}
+
+		if opts.AnyTransport {
+			services, err = c.registry.GetService(ctx, opts.Namespace, opts.Region, service, nil)
+		} else {
+			services, err = c.registry.GetService(ctx, opts.Namespace, opts.Region, service, opts.PreferredTransports)
+		}
+
+		if err == nil && len(services) > 0 {
+			break // Service found, exit retry loop
+		}
+
+		c.logger.Debug(
+			"service resolution failed, retrying",
+			"namespace", opts.Namespace,
+			"region", opts.Region,
+			"service", service,
+			"attempt", retries+1,
+			"error", err,
+			"preferredTransports", opts.PreferredTransports,
+		)
+
+		timer := time.Duration(math.Pow(float64(retries+1), math.E)) * time.Millisecond * 100
+
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(timer):
+		}
+	}
+
+	if err != nil {
+		c.logger.Warn("service resolution failed after retries", "service", service, "error", err)
+		return nil, err
+	}
+
+	if len(services) == 0 {
+		return nil, fmt.Errorf("no instances found for service: %s", service)
+	}
+
+	return services, nil
+}
+
+func (c *Client) makeOptions(opts ...client.CallOption) *client.CallOptions {
+	// Construct CallOptions, use the client's config as base.
+	callOpts := &client.CallOptions{
+		Accept:              c.config.Accept,
+		ContentType:         c.config.ContentType,
+		PreferredTransports: c.config.PreferredTransports,
+		AnyTransport:        c.config.AnyTransport,
+		Selector:            c.config.Selector,
+		DialTimeout:         time.Duration(c.config.DialTimeout),
+		ConnectionTimeout:   time.Duration(c.config.ConnectionTimeout),
+		RequestTimeout:      time.Duration(c.config.RequestTimeout),
+		StreamTimeout:       time.Duration(c.config.StreamTimeout),
+		ConnClose:           false,
+		TLSConfig:           c.config.TLSConfig,
+
+		Metadata:         map[string]string{},
+		ResponseMetadata: map[string]string{},
+
+		RetryFunc:          client.DefaultCallOptionsRetryFunc,
+		Retries:            client.DefaultCallOptionsRetries,
+		MaxCallRecvMsgSize: client.DefaultMaxCallRecvMsgSize,
+		MaxCallSendMsgSize: client.DefaultMaxCallSendMsgSize,
+
+		Namespace: c.config.Namespace,
+		Region:    c.config.Region,
+	}
+
+	// Apply options.
+	for _, o := range opts {
+		o(callOpts)
+	}
+
+	return callOpts
+}
+
+func (c *Client) transport(transport string) (Transport, error) {
+	c.transportLock.Lock()
+	defer c.transportLock.Unlock()
+
+	// Try to fetch the transport from the internal registry.
+	transportInstance, ok := c.transports.Get(transport)
+	if ok {
+		return transportInstance, nil
+	}
+
+	// Failed to get it from the registry, try to create a new one.
+	tcreator, ok := c.config.Transports.Get(transport)
+	if !ok {
+		c.logger.Error("Failed to get a transport creator", slog.String("transport", transport))
+
+		return nil, orberrors.ErrInternalServerError.Wrap(
+			fmt.Errorf("%w: %s", client.ErrFailedToCreateTransport, transport),
+		)
+	}
+
+	transportInstance, err := tcreator(c.logger.With("transport", transport), &c.config)
+	if err != nil {
+		c.logger.Error(
+			"Failed to create a transport",
+			slog.String("transport", transport),
+			slog.Any("error", err),
+		)
+
+		return nil, orberrors.ErrInternalServerError.Wrap(
+			fmt.Errorf("%w: %s", client.ErrFailedToCreateTransport, transport),
+		)
+	}
+
+	err = transportInstance.Start()
+	if err != nil {
+		return nil, orberrors.From(err)
+	}
+
+	// Store the transport for later use.
+	c.transports.Set(transport, transportInstance)
+
+	return transportInstance, nil
+}
+
 // New creates a new orb client. This functions should rarely be called manually.
 // To create a new client use ProvideClientOrb.
 func New(cfg Config, log log.Logger, registry registry.Type) *Client {
 	// Filter out unknown preferred transports from config.
 	nPTransports := []string{}
 
-	for _, pt := range cfg.Config.PreferredTransports {
+	for _, pt := range cfg.PreferredTransports {
 		if _, ok := cfg.Transports.Get(pt); ok {
 			nPTransports = append(nPTransports, pt)
 		}
@@ -381,7 +384,7 @@ func New(cfg Config, log log.Logger, registry registry.Type) *Client {
 		})
 	}
 
-	cfg.Config.PreferredTransports = nPTransports
+	cfg.PreferredTransports = nPTransports
 
 	return &Client{
 		config:     cfg,
@@ -392,8 +395,6 @@ func New(cfg Config, log log.Logger, registry registry.Type) *Client {
 }
 
 // Provide creates and registers a new orb client.
-//
-//nolint:gocognit,gocyclo
 func Provide(
 	configData map[string]any,
 	components *types.Components,
@@ -403,77 +404,20 @@ func Provide(
 ) (client.Type, error) {
 	cfg := NewConfig(opts...)
 
-	if err := config.Parse(nil, client.DefaultConfigSection, configData, &cfg); err != nil && !errors.Is(err, config.ErrNoSuchKey) {
+	err := config.Parse(nil, client.DefaultConfigSection, configData, &cfg)
+	if err != nil && !errors.Is(err, config.ErrNoSuchKey) {
 		return client.Type{}, err
 	}
 
 	newClient := New(cfg, logger, registry)
 
-	//nolint:nestif
-	if config.HasKey[[]any]([]string{client.DefaultConfigSection}, "middlewares", configData) || len(cfg.Config.Middleware) > 0 {
-		// Get and factory them all.
-		middlewares := []client.Middleware{}
+	middlewares, err := loadMiddlewares(&cfg, configData, newClient, logger)
+	if err != nil {
+		return client.Type{}, err
+	}
 
-		for i := 0; ; i++ {
-			mCfg := &client.MiddlewareConfig{}
-
-			sections := []string{client.DefaultConfigSection, "middlewares"}
-
-			err := config.Parse(sections, strconv.Itoa(i), configData, mCfg)
-			if err != nil && !errors.Is(err, config.ErrNoSuchKey) || mCfg.Name == "" {
-				logger.Debug("Unable to parse middleware config", "section", sections, "key", strconv.Itoa(i))
-				break
-			}
-
-			if cfg.Middlewares == nil {
-				return client.Type{}, fmt.Errorf("Client middleware '%s' not found, no middleware registry configured", mCfg.Name)
-			}
-
-			fac, ok := cfg.Middlewares.GetMiddleware(mCfg.Name)
-			if !ok {
-				return client.Type{}, fmt.Errorf("Client middleware '%s' not found, did you register it?", mCfg.Name)
-			}
-
-			mConfig, err := config.WalkMap([]string{client.DefaultConfigSection, "middlewares", strconv.Itoa(i)}, configData)
-			if err != nil && !errors.Is(err, config.ErrNoSuchKey) {
-				return client.Type{}, err
-			}
-
-			m, err := fac(mConfig, client.Type{Client: newClient}, logger)
-			if err != nil {
-				return client.Type{}, err
-			}
-
-			middlewares = append(middlewares, m)
-		}
-
-		for _, m := range cfg.Config.Middleware {
-			if cfg.Middlewares == nil {
-				return client.Type{}, fmt.Errorf("Client middleware '%s' not found, no middleware registry configured", m.Name)
-			}
-
-			fac, ok := cfg.Middlewares.GetMiddleware(m.Name)
-			if !ok {
-				return client.Type{}, fmt.Errorf("Client middleware '%s' not found, did you register it?", m.Name)
-			}
-
-			mConfig, err := config.ParseStruct([]string{}, m)
-			if err != nil && !errors.Is(err, config.ErrNoSuchKey) {
-				return client.Type{}, err
-			}
-
-			m, err := fac(mConfig, client.Type{Client: newClient}, logger)
-			if err != nil {
-				return client.Type{}, err
-			}
-
-			middlewares = append(middlewares, m)
-		}
-
-		// Apply them to the client.
-		if len(middlewares) > 0 {
-			newClient.middlewares = middlewares
-		}
+	if len(middlewares) > 0 {
+		newClient.middlewares = middlewares
 	}
 
 	instance := client.Type{Client: newClient}
@@ -487,4 +431,94 @@ func Provide(
 	}
 
 	return instance, nil
+}
+
+func getMiddlewareFactory(cfg *Config, name string) (client.MiddlewareFactory, error) {
+	if cfg.Middlewares == nil {
+		return nil, fmt.Errorf("Client middleware '%s' not found, no middleware registry configured", name)
+	}
+
+	fac, ok := cfg.Middlewares.GetMiddleware(name)
+	if !ok {
+		return nil, fmt.Errorf("Client middleware '%s' not found, did you register it?", name)
+	}
+
+	return fac, nil
+}
+
+func loadMiddlewares(
+	cfg *Config,
+	configData map[string]any,
+	newClient *Client,
+	logger log.Logger,
+) ([]client.Middleware, error) {
+	if !config.HasKey[[]any]([]string{client.DefaultConfigSection}, "middlewares", configData) && len(cfg.Middleware) == 0 {
+		return nil, nil
+	}
+
+	// Get and factory them all.
+	middlewares, err := loadConfigMiddlewares(cfg, configData, newClient, logger)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, m := range cfg.Middleware {
+		fac, err := getMiddlewareFactory(cfg, m.Name)
+		if err != nil {
+			return nil, err
+		}
+
+		mConfig, err := config.ParseStruct([]string{}, m)
+		if err != nil && !errors.Is(err, config.ErrNoSuchKey) {
+			return nil, err
+		}
+
+		mw, err := fac(mConfig, client.Type{Client: newClient}, logger)
+		if err != nil {
+			return nil, err
+		}
+
+		middlewares = append(middlewares, mw)
+	}
+
+	return middlewares, nil
+}
+
+func loadConfigMiddlewares(
+	cfg *Config,
+	configData map[string]any,
+	newClient *Client,
+	logger log.Logger,
+) ([]client.Middleware, error) {
+	middlewares := []client.Middleware{}
+
+	for i := 0; ; i++ {
+		mCfg := &client.MiddlewareConfig{}
+		sections := []string{client.DefaultConfigSection, "middlewares"}
+
+		err := config.Parse(sections, strconv.Itoa(i), configData, mCfg)
+		if err != nil && !errors.Is(err, config.ErrNoSuchKey) || mCfg.Name == "" {
+			logger.Debug("Unable to parse middleware config", "section", sections, "key", strconv.Itoa(i))
+			break
+		}
+
+		fac, err := getMiddlewareFactory(cfg, mCfg.Name)
+		if err != nil {
+			return nil, err
+		}
+
+		mConfig, err := config.WalkMap([]string{client.DefaultConfigSection, "middlewares", strconv.Itoa(i)}, configData)
+		if err != nil && !errors.Is(err, config.ErrNoSuchKey) {
+			return nil, err
+		}
+
+		m, err := fac(mConfig, client.Type{Client: newClient}, logger)
+		if err != nil {
+			return nil, err
+		}
+
+		middlewares = append(middlewares, m)
+	}
+
+	return middlewares, nil
 }

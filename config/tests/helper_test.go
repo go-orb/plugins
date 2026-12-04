@@ -14,6 +14,15 @@ import (
 	"github.com/go-orb/plugins/config/source/http"
 )
 
+const (
+	testKeyCom    = "com"
+	testKeyTest   = "test"
+	testKeyPlugin = "plugin"
+	testKeyClient = "client"
+	testKeyName   = "name"
+	testValue1    = "value1"
+)
+
 func newTestLoader() *config.Loader {
 	c := codecs.NewRegistry(jsoncodec.New(), yamlcodec.New())
 	return config.NewLoader(c, file.New(c), http.New(c))
@@ -51,7 +60,8 @@ func testData(t *testing.T) map[string]any {
 	codec := jsoncodec.New()
 
 	data := make(map[string]any)
-	if err := codec.Unmarshal([]byte(testJSON), &data); err != nil {
+	err := codec.Unmarshal([]byte(testJSON), &data)
+	if err != nil {
 		t.Fatalf("error while reading testJSON: %v", err)
 	}
 
@@ -83,7 +93,7 @@ func TestReadStringSlice(t *testing.T) {
 	// Must return the correct value.
 	strs, err := config.SingleGet(data, "stringslice", []string{})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"value1", "value2", "0", "true"}, strs)
+	assert.Equal(t, []string{testValue1, "value2", "0", "true"}, strs)
 
 	// Must return error if not a slice
 	_, err = config.SingleGet(data, "string", []string{})
@@ -101,7 +111,7 @@ func TestReadMixedSlice(t *testing.T) {
 	// Must return the correct value.
 	anys, err := config.SingleGet(data, "mixedslice", []any{})
 	require.NoError(t, err)
-	assert.Equal(t, []any{"value1", float64(0), float64(1), float64(2)}, anys)
+	assert.Equal(t, []any{testValue1, float64(0), float64(1), float64(2)}, anys)
 
 	// Must return error if not a slice
 	_, err = config.SingleGet(data, "string", []any{})
@@ -114,7 +124,7 @@ func TestReadMixedMap(t *testing.T) {
 	// Must return the correct value.
 	mapa, err := config.SingleGet(data, "stringmap", map[string]any{})
 	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"key1": "value1", "key2": "value2", "key3": float64(1), "key4": true}, mapa)
+	assert.Equal(t, map[string]any{"key1": testValue1, "key2": "value2", "key3": float64(1), "key4": true}, mapa)
 
 	// Must return error if not a slice
 	_, err = config.SingleGet(data, "string", map[string]any{})
@@ -127,7 +137,7 @@ func TestReadSliceMap(t *testing.T) {
 	// Must return the correct value.
 	mapa, err := config.SingleGet(data, "slicemap", []any{})
 	require.NoError(t, err)
-	assert.Equal(t, []any{map[string]any{"name": "0", "key": "value0"}, map[string]any{"name": "1", "key": "value1"}}, mapa)
+	assert.Equal(t, []any{map[string]any{testKeyName: "0", "key": "value0"}, map[string]any{testKeyName: "1", "key": testValue1}}, mapa)
 
 	// Must return error if not a slice
 	_, err = config.SingleGet(data, "string", []any{})

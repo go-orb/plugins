@@ -21,10 +21,13 @@ var _ registry.Registry = (*Registry)(nil)
 
 type serviceNode struct {
 	registry.ServiceNode
+
 	LastSeen time.Time
 }
 
 type dataStore struct {
+	sync.RWMutex
+
 	config Config
 
 	logger log.Logger
@@ -33,7 +36,6 @@ type dataStore struct {
 	Watchers map[string]*watcher
 
 	startOnce sync.Once
-	sync.RWMutex
 }
 
 func nodeKey(s registry.ServiceNode) string {
@@ -53,37 +55,6 @@ func (d *dataStore) Start(ctx context.Context) {
 	})
 }
 
-func (d *dataStore) ttlPrune(ctx context.Context) {
-	prune := time.NewTicker(time.Duration(d.config.TTL))
-	defer prune.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-prune.C:
-			d.Lock()
-			toDelete := []string{}
-
-			for key, record := range d.Records {
-				if record.ServiceNode.TTL != 0 && time.Since(record.LastSeen) > record.ServiceNode.TTL {
-					d.logger.Debug("Registry TTL expired for node of service", "address", record.ServiceNode.Address, "service", record.ServiceNode.Name)
-
-					go d.SendEvent(&registry.Result{Action: registry.Delete, Node: record.ServiceNode})
-
-					toDelete = append(toDelete, key)
-				}
-			}
-
-			for _, key := range toDelete {
-				delete(d.Records, key)
-			}
-
-			d.Unlock()
-		}
-	}
-}
-
 func (d *dataStore) SendEvent(r *registry.Result) {
 	d.RLock()
 	watchers := make([]*watcher, 0, len(d.Watchers))
@@ -91,6 +62,7 @@ func (d *dataStore) SendEvent(r *registry.Result) {
 	for _, w := range d.Watchers {
 		watchers = append(watchers, w)
 	}
+
 	d.RUnlock()
 
 	for _, w := range watchers {
@@ -105,6 +77,37 @@ func (d *dataStore) SendEvent(r *registry.Result) {
 			case w.res <- r:
 			case <-timeout:
 			}
+		}
+	}
+}
+
+func (d *dataStore) ttlPrune(ctx context.Context) {
+	prune := time.NewTicker(time.Duration(d.config.TTL))
+	defer prune.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-prune.C:
+			d.Lock()
+			toDelete := []string{}
+
+			for key, record := range d.Records {
+				if record.TTL != 0 && time.Since(record.LastSeen) > record.TTL {
+					d.logger.Debug("Registry TTL expired for node of service", "address", record.Address, "service", record.Name)
+
+					go d.SendEvent(&registry.Result{Action: registry.Delete, Node: record.ServiceNode})
+
+					toDelete = append(toDelete, key)
+				}
+			}
+
+			for _, key := range toDelete {
+				delete(d.Records, key)
+			}
+
+			d.Unlock()
 		}
 	}
 }
@@ -297,7 +300,8 @@ func Provide(
 ) (registry.Type, error) {
 	cfg := NewConfig(opts...)
 
-	if err := config.Parse(nil, registry.DefaultConfigSection, datas, &cfg); err != nil && !errors.Is(err, config.ErrNoSuchKey) {
+	err := config.Parse(nil, registry.DefaultConfigSection, datas, &cfg)
+	if err != nil && !errors.Is(err, config.ErrNoSuchKey) {
 		return registry.Type{}, err
 	}
 

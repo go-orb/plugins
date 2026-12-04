@@ -29,7 +29,9 @@ func (c *EchoHandler) Call(_ context.Context, in *proto.CallRequest) (*proto.Cal
 	case "big":
 		// Can be used to test large messages, e.g. to bench gzip compression
 		msg := make([]byte, 1024*1024*10)
-		if _, err := rand.Reader.Read(msg); err != nil {
+
+		_, err := rand.Reader.Read(msg)
+		if err != nil {
 			return nil, err
 		}
 

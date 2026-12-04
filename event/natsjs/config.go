@@ -286,6 +286,37 @@ type Config struct {
 	DisableDurableStreams bool `json:"disableDurableStreams,omitempty" yaml:"disableDurableStreams,omitempty"`
 }
 
+// NewConfig creates a new config object.
+func NewConfig(opts ...event.Option) (Config, error) {
+	cfg := Config{
+		Config: event.NewConfig(),
+
+		NatsOptions: NatsOptions{
+			AllowReconnect:     true,
+			MaxReconnect:       nats.DefaultMaxReconnect,
+			ReconnectWait:      config.Duration(nats.DefaultReconnectWait),
+			ReconnectJitter:    config.Duration(nats.DefaultReconnectJitter),
+			ReconnectJitterTLS: config.Duration(nats.DefaultReconnectJitterTLS),
+			Timeout:            config.Duration(nats.DefaultTimeout),
+			PingInterval:       config.Duration(nats.DefaultPingInterval),
+			MaxPingsOut:        nats.DefaultMaxPingOut,
+			SubChanLen:         nats.DefaultMaxChanLen,
+			ReconnectBufSize:   nats.DefaultReconnectBufSize,
+			DrainTimeout:       config.Duration(nats.DefaultDrainTimeout),
+			FlusherTimeout:     config.Duration(nats.DefaultFlusherTimeout),
+		},
+
+		RequestCodec:  event.DefaultRequestContentType,
+		PublishCodec:  event.DefaultPublishContentType,
+		MaxConcurrent: DefaultMaxConcurrent,
+		SyncPublish:   DefaultSyncPublish,
+	}
+
+	cfg.ApplyOptions(opts...)
+
+	return cfg, nil
+}
+
 // ApplyOptions applies a set of options to the config.
 func (c *Config) ApplyOptions(opts ...event.Option) {
 	for _, o := range opts {
@@ -298,7 +329,7 @@ func WithURL(url string) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.URL = url
+			cfg.URL = url
 		}
 	}
 }
@@ -308,7 +339,7 @@ func WithServers(servers []string) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.Servers = servers
+			cfg.Servers = servers
 		}
 	}
 }
@@ -318,7 +349,7 @@ func WithNoRandomize(noRandomize bool) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.NoRandomize = noRandomize
+			cfg.NoRandomize = noRandomize
 		}
 	}
 }
@@ -328,7 +359,7 @@ func WithAllowReconnect(allowReconnect bool) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.AllowReconnect = allowReconnect
+			cfg.AllowReconnect = allowReconnect
 		}
 	}
 }
@@ -338,7 +369,7 @@ func WithMaxReconnect(maxReconnect int) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.MaxReconnect = maxReconnect
+			cfg.MaxReconnect = maxReconnect
 		}
 	}
 }
@@ -348,7 +379,7 @@ func WithReconnectWait(reconnectWait time.Duration) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.ReconnectWait = config.Duration(reconnectWait)
+			cfg.ReconnectWait = config.Duration(reconnectWait)
 		}
 	}
 }
@@ -358,7 +389,7 @@ func WithReconnectJitter(reconnectJitter time.Duration) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.ReconnectJitter = config.Duration(reconnectJitter)
+			cfg.ReconnectJitter = config.Duration(reconnectJitter)
 		}
 	}
 }
@@ -368,7 +399,7 @@ func WithReconnectJitterTLS(reconnectJitterTLS time.Duration) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.ReconnectJitterTLS = config.Duration(reconnectJitterTLS)
+			cfg.ReconnectJitterTLS = config.Duration(reconnectJitterTLS)
 		}
 	}
 }
@@ -378,7 +409,7 @@ func WithTimeout(timeout time.Duration) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.Timeout = config.Duration(timeout)
+			cfg.Timeout = config.Duration(timeout)
 		}
 	}
 }
@@ -388,7 +419,7 @@ func WithDrainTimeout(drainTimeout time.Duration) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.DrainTimeout = config.Duration(drainTimeout)
+			cfg.DrainTimeout = config.Duration(drainTimeout)
 		}
 	}
 }
@@ -398,7 +429,7 @@ func WithFlusherTimeout(flusherTimeout time.Duration) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.FlusherTimeout = config.Duration(flusherTimeout)
+			cfg.FlusherTimeout = config.Duration(flusherTimeout)
 		}
 	}
 }
@@ -408,7 +439,7 @@ func WithPingInterval(pingInterval time.Duration) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.PingInterval = config.Duration(pingInterval)
+			cfg.PingInterval = config.Duration(pingInterval)
 		}
 	}
 }
@@ -418,7 +449,7 @@ func WithMaxPingsOut(maxPingsOut int) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.MaxPingsOut = maxPingsOut
+			cfg.MaxPingsOut = maxPingsOut
 		}
 	}
 }
@@ -428,7 +459,7 @@ func WithReconnectBufSize(reconnectBufSize int) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.ReconnectBufSize = reconnectBufSize
+			cfg.ReconnectBufSize = reconnectBufSize
 		}
 	}
 }
@@ -438,7 +469,7 @@ func WithSubChanLen(subChanLen int) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.SubChanLen = subChanLen
+			cfg.SubChanLen = subChanLen
 		}
 	}
 }
@@ -448,7 +479,7 @@ func WithNkey(nkey string) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.Nkey = nkey
+			cfg.Nkey = nkey
 		}
 	}
 }
@@ -458,7 +489,7 @@ func WithUser(user string) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.User = user
+			cfg.User = user
 		}
 	}
 }
@@ -468,7 +499,7 @@ func WithPassword(password string) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.Password = password
+			cfg.Password = password
 		}
 	}
 }
@@ -478,7 +509,7 @@ func WithToken(token string) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.Token = token
+			cfg.Token = token
 		}
 	}
 }
@@ -488,7 +519,7 @@ func WithUseOldRequestStyle(useOldRequestStyle bool) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.UseOldRequestStyle = useOldRequestStyle
+			cfg.UseOldRequestStyle = useOldRequestStyle
 		}
 	}
 }
@@ -498,7 +529,7 @@ func WithNoCallbacksAfterClientClose(noCallbacksAfterClientClose bool) event.Opt
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.NoCallbacksAfterClientClose = noCallbacksAfterClientClose
+			cfg.NoCallbacksAfterClientClose = noCallbacksAfterClientClose
 		}
 	}
 }
@@ -508,7 +539,7 @@ func WithRetryOnFailedConnect(retryOnFailedConnect bool) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.RetryOnFailedConnect = retryOnFailedConnect
+			cfg.RetryOnFailedConnect = retryOnFailedConnect
 		}
 	}
 }
@@ -518,7 +549,7 @@ func WithCompression(compression bool) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.Compression = compression
+			cfg.Compression = compression
 		}
 	}
 }
@@ -528,7 +559,7 @@ func WithProxyPath(proxyPath string) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.ProxyPath = proxyPath
+			cfg.ProxyPath = proxyPath
 		}
 	}
 }
@@ -538,7 +569,7 @@ func WithInboxPrefix(inboxPrefix string) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.InboxPrefix = inboxPrefix
+			cfg.InboxPrefix = inboxPrefix
 		}
 	}
 }
@@ -548,7 +579,7 @@ func WithIgnoreAuthErrorAbort(ignoreAuthErrorAbort bool) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.IgnoreAuthErrorAbort = ignoreAuthErrorAbort
+			cfg.IgnoreAuthErrorAbort = ignoreAuthErrorAbort
 		}
 	}
 }
@@ -558,7 +589,7 @@ func WithSkipHostLookup(skipHostLookup bool) event.Option {
 	return func(c event.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.SkipHostLookup = skipHostLookup
+			cfg.SkipHostLookup = skipHostLookup
 		}
 	}
 }
@@ -611,35 +642,4 @@ func WithDisableDurableStreams(disableDurableStreams bool) event.Option {
 			cfg.DisableDurableStreams = disableDurableStreams
 		}
 	}
-}
-
-// NewConfig creates a new config object.
-func NewConfig(opts ...event.Option) (Config, error) {
-	cfg := Config{
-		Config: event.NewConfig(),
-
-		NatsOptions: NatsOptions{
-			AllowReconnect:     true,
-			MaxReconnect:       nats.DefaultMaxReconnect,
-			ReconnectWait:      config.Duration(nats.DefaultReconnectWait),
-			ReconnectJitter:    config.Duration(nats.DefaultReconnectJitter),
-			ReconnectJitterTLS: config.Duration(nats.DefaultReconnectJitterTLS),
-			Timeout:            config.Duration(nats.DefaultTimeout),
-			PingInterval:       config.Duration(nats.DefaultPingInterval),
-			MaxPingsOut:        nats.DefaultMaxPingOut,
-			SubChanLen:         nats.DefaultMaxChanLen,
-			ReconnectBufSize:   nats.DefaultReconnectBufSize,
-			DrainTimeout:       config.Duration(nats.DefaultDrainTimeout),
-			FlusherTimeout:     config.Duration(nats.DefaultFlusherTimeout),
-		},
-
-		RequestCodec:  event.DefaultRequestContentType,
-		PublishCodec:  event.DefaultPublishContentType,
-		MaxConcurrent: DefaultMaxConcurrent,
-		SyncPublish:   DefaultSyncPublish,
-	}
-
-	cfg.ApplyOptions(opts...)
-
-	return cfg, nil
 }

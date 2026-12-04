@@ -14,14 +14,16 @@ import (
 )
 
 // EncodeValues encode a message into url values.
-func (c Form) EncodeValues(msg interface{}) (url.Values, error) {
-	if msg == nil || (reflect.ValueOf(msg).Kind() == reflect.Ptr && reflect.ValueOf(msg).IsNil()) {
+func (c Form) EncodeValues(msg any) (url.Values, error) {
+	if msg == nil || (reflect.ValueOf(msg).Kind() == reflect.Pointer && reflect.ValueOf(msg).IsNil()) {
 		return url.Values{}, nil
 	}
 
 	if v, ok := msg.(proto.Message); ok {
 		u := make(url.Values)
-		if err := encodeByField(u, "", v.ProtoReflect()); err != nil {
+
+		err := encodeByField(u, "", v.ProtoReflect())
+		if err != nil {
 			return nil, err
 		}
 
@@ -85,7 +87,8 @@ func encodeByField(urlVal url.Values, path string, m protoreflect.Message) (gErr
 				return true
 			}
 
-			if err = encodeByField(urlVal, newPath, val.Message()); err != nil {
+			err = encodeByField(urlVal, newPath, val.Message())
+			if err != nil {
 				gErr = err
 				return false
 			}

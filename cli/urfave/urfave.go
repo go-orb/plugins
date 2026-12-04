@@ -37,6 +37,10 @@ type parserCommand struct {
 	subCommands []*parserCommand
 }
 
+func (pc *parserCommand) IsCommand(currentCommand []string) bool {
+	return slices.Equal(append(pc.previousCommands, pc.name), currentCommand)
+}
+
 func (pc *parserCommand) add(flag *oCli.Flag) error {
 	switch d := flag.Default.(type) {
 	case int:
@@ -94,10 +98,6 @@ func (pc *parserCommand) urfaveFlags() []uCli.Flag {
 	return flags
 }
 
-func (pc *parserCommand) IsCommand(currentCommand []string) bool {
-	return slices.Equal(append(pc.previousCommands, pc.name), currentCommand)
-}
-
 // flatten returns a sequence iterator that yields the command and all its subcommands.
 func (pc *parserCommand) flatten() iter.Seq[*parserCommand] {
 	return iter.Seq[*parserCommand](func(yield func(*parserCommand) bool) {
@@ -151,7 +151,8 @@ func newParserCommandFromOcli(oCommand *oCli.Command, previousCommands []string)
 	var mErr *multierror.Error
 
 	for _, f := range oCommand.Flags {
-		if err := pCmd.add(f); err != nil {
+		err := pCmd.add(f)
+		if err != nil {
 			mErr = multierror.Append(mErr, err)
 		}
 	}
@@ -218,7 +219,8 @@ func (p *parser) run(args []string) ([]*oCli.Flag, error) {
 		}
 	}
 
-	if err := p.uApp.Run(args); err != nil {
+	err := p.uApp.Run(args)
+	if err != nil {
 		return nil, err
 	}
 
@@ -300,7 +302,8 @@ func newParser(appContext *oCli.AppContext) (*parser, error) {
 	var mErr *multierror.Error
 
 	for _, f := range oApp.Flags {
-		if err := globalFlags.add(f); err != nil {
+		err := globalFlags.add(f)
+		if err != nil {
 			mErr = multierror.Append(mErr, err)
 		}
 	}

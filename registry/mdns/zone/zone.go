@@ -2,6 +2,7 @@
 package zone
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -54,6 +55,27 @@ func validateFQDN(s string) error {
 	return nil
 }
 
+func lookupHostIPs(hostName, domain string) ([]net.IP, error) {
+	ipAddrs, err := net.DefaultResolver.LookupIPAddr(context.Background(), util.TrimDot(hostName))
+	if err != nil {
+		// Try appending the host domain suffix and lookup again
+		// (required for Linux-based hosts)
+		tmpHostName := fmt.Sprintf("%s%s", hostName, domain)
+
+		ipAddrs, err = net.DefaultResolver.LookupIPAddr(context.Background(), util.TrimDot(tmpHostName))
+		if err != nil {
+			return nil, fmt.Errorf("could not determine host IP addresses for %s", hostName)
+		}
+	}
+
+	ips := make([]net.IP, len(ipAddrs))
+	for i, ipAddr := range ipAddrs {
+		ips[i] = ipAddr.IP
+	}
+
+	return ips, nil
+}
+
 // NewMDNSService returns a new instance of MDNSService.
 //
 // If domain, hostName, or ips is set to the zero value, then a default value
@@ -85,7 +107,8 @@ func NewMDNSService(
 		domain = "local."
 	}
 
-	if err := validateFQDN(domain); err != nil {
+	err := validateFQDN(domain)
+	if err != nil {
 		return nil, fmt.Errorf("domain %q is not a fully-qualified domain name: %w", domain, err)
 	}
 
@@ -101,24 +124,15 @@ func NewMDNSService(
 		hostName += "."
 	}
 
-	if err := validateFQDN(hostName); err != nil {
+	err = validateFQDN(hostName)
+	if err != nil {
 		return nil, fmt.Errorf("hostName %q is not a fully-qualified domain name: %w", hostName, err)
 	}
 
 	if len(ips) == 0 {
-		var err error
-
-		ips, err = net.LookupIP(util.TrimDot(hostName))
+		ips, err = lookupHostIPs(hostName, domain)
 		if err != nil {
-			// Try appending the host domain suffix and lookup again
-			// (required for Linux-based hosts)
-			tmpHostName := fmt.Sprintf("%s%s", hostName, domain)
-
-			ips, err = net.LookupIP(util.TrimDot(tmpHostName))
-
-			if err != nil {
-				return nil, fmt.Errorf("could not determine host IP addresses for %s", hostName)
-			}
+			return nil, err
 		}
 	}
 
@@ -163,13 +177,18 @@ func (m *MDNSService) Records(q dns.Question) []dns.RR {
 	}
 }
 
+// GetServiceAddr returns the service address.
+func (m *MDNSService) GetServiceAddr() string {
+	return m.serviceAddr
+}
+
 func (m *MDNSService) serviceEnum(q dns.Question) []dns.RR {
 	switch q.Qtype {
 	case dns.TypeANY:
 		fallthrough
 	case dns.TypePTR:
 		rr := &dns.PTR{
-			Hdr: dns.RR_Header{ //nolint:nosnakecase
+			Hdr: dns.RR_Header{
 				Name:   q.Name,
 				Rrtype: dns.TypePTR,
 				Class:  dns.ClassINET,
@@ -192,7 +211,7 @@ func (m *MDNSService) serviceRecords(q dns.Question) []dns.RR {
 	case dns.TypePTR:
 		// Build a PTR response for the service
 		rr := &dns.PTR{
-			Hdr: dns.RR_Header{ //nolint:nosnakecase
+			Hdr: dns.RR_Header{
 				Name:   q.Name,
 				Rrtype: dns.TypePTR,
 				Class:  dns.ClassINET,
@@ -200,13 +219,15 @@ func (m *MDNSService) serviceRecords(q dns.Question) []dns.RR {
 			},
 			Ptr: m.instanceAddr,
 		}
-		servRec := []dns.RR{rr}
 
 		// Get the instance records
 		instRecs := m.instanceRecords(dns.Question{
 			Name:  m.instanceAddr,
 			Qtype: dns.TypeANY,
 		})
+
+		servRec := make([]dns.RR, 0, 1+len(instRecs))
+		servRec = append(servRec, rr)
 
 		// Return the service record with the instance records
 		return append(servRec, instRecs...)
@@ -239,7 +260,7 @@ func (m *MDNSService) instanceRecords(question dns.Question) []dns.RR { //nolint
 		for _, ip := range m.IPs {
 			if ip4 := ip.To4(); ip4 != nil {
 				rr = append(rr, &dns.A{
-					Hdr: dns.RR_Header{ //nolint:nosnakecase
+					Hdr: dns.RR_Header{
 						Name:   m.HostName,
 						Rrtype: dns.TypeA,
 						Class:  dns.ClassINET,
@@ -266,7 +287,7 @@ func (m *MDNSService) instanceRecords(question dns.Question) []dns.RR { //nolint
 
 			if ip16 := ip.To16(); ip16 != nil {
 				rr = append(rr, &dns.AAAA{
-					Hdr: dns.RR_Header{ //nolint:nosnakecase
+					Hdr: dns.RR_Header{
 						Name:   m.HostName,
 						Rrtype: dns.TypeAAAA,
 						Class:  dns.ClassINET,
@@ -282,7 +303,7 @@ func (m *MDNSService) instanceRecords(question dns.Question) []dns.RR { //nolint
 	case dns.TypeSRV:
 		// Create the SRV Record
 		srv := &dns.SRV{
-			Hdr: dns.RR_Header{ //nolint:nosnakecase
+			Hdr: dns.RR_Header{
 				Name:   question.Name,
 				Rrtype: dns.TypeSRV,
 				Class:  dns.ClassINET,
@@ -293,25 +314,29 @@ func (m *MDNSService) instanceRecords(question dns.Question) []dns.RR { //nolint
 			Port:     uint16(m.Port), //nolint:gosec
 			Target:   m.HostName,
 		}
-		recs := []dns.RR{srv}
 
 		// Add the A record
-		recs = append(recs, m.instanceRecords(dns.Question{
+		aRecs := m.instanceRecords(dns.Question{
 			Name:  m.instanceAddr,
 			Qtype: dns.TypeA,
-		})...)
+		})
 
 		// Add the AAAA record
-		recs = append(recs, m.instanceRecords(dns.Question{
+		aaaaRecs := m.instanceRecords(dns.Question{
 			Name:  m.instanceAddr,
 			Qtype: dns.TypeAAAA,
-		})...)
+		})
+
+		recs := make([]dns.RR, 0, 1+len(aRecs)+len(aaaaRecs))
+		recs = append(recs, srv)
+		recs = append(recs, aRecs...)
+		recs = append(recs, aaaaRecs...)
 
 		return recs
 
 	case dns.TypeTXT:
 		txt := &dns.TXT{
-			Hdr: dns.RR_Header{ //nolint:nosnakecase
+			Hdr: dns.RR_Header{
 				Name:   question.Name,
 				Rrtype: dns.TypeTXT,
 				Class:  dns.ClassINET,
@@ -324,11 +349,6 @@ func (m *MDNSService) instanceRecords(question dns.Question) []dns.RR { //nolint
 	}
 
 	return nil
-}
-
-// GetServiceAddr returns the service address.
-func (m *MDNSService) GetServiceAddr() string {
-	return m.serviceAddr
 }
 
 // TestMDNSService is used for tests. Don't use.

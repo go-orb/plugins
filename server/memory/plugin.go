@@ -31,16 +31,15 @@ func Register(r *server.Registry, defaultOpts ...server.Option) {
 		logger log.Logger,
 		reg registry.Type,
 	) (server.Entrypoint, error) {
-		if len(defaultOpts) > 0 {
-			if cfg, ok := epCfg.(*Config); ok {
-				defaults := NewConfig(defaultOpts...)
-				if cfg.Memory == nil {
-					cfg.Memory = defaults.Memory
-				}
+		cfg, ok := epCfg.(*Config)
+		if len(defaultOpts) > 0 && ok {
+			defaults := NewConfig(defaultOpts...)
+			if cfg.Memory == nil {
+				cfg.Memory = defaults.Memory
+			}
 
-				if cfg.Codecs == nil {
-					cfg.Codecs = defaults.Codecs
-				}
+			if cfg.Codecs == nil {
+				cfg.Codecs = defaults.Codecs
 			}
 		}
 

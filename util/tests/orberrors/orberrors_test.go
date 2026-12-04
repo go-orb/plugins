@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const testInternalServerError = "internal server error"
+
 func TestErrorIs(t *testing.T) {
 	err := orberrors.HTTP(http.StatusUnauthorized)
 	require.ErrorIs(t, err, orberrors.ErrUnauthorized)
@@ -27,7 +29,7 @@ func TestErrorIsInAnotherError(t *testing.T) {
 
 func TestError(t *testing.T) {
 	msg := fmt.Sprintf("%v", orberrors.ErrInternalServerError)
-	expected := "internal server error"
+	expected := testInternalServerError
 	require.Equal(t, expected, msg)
 }
 
@@ -45,7 +47,7 @@ func TestNew(t *testing.T) {
 
 func TestNewHTTP(t *testing.T) {
 	msg := orberrors.HTTP(500).Error()
-	expected := "internal server error"
+	expected := testInternalServerError
 	require.Equal(t, expected, msg)
 }
 
@@ -79,7 +81,7 @@ func TestWrappedAs(t *testing.T) {
 
 func TestNilError(t *testing.T) {
 	var err *orberrors.Error
-	require.Equal(t, "", err.Error())
+	require.Empty(t, err.Error())
 	require.NoError(t, err.Toerror())
 	require.NoError(t, err.Unwrap())
 }
@@ -192,7 +194,7 @@ func TestDefaultErrors(t *testing.T) {
 	}{
 		{orberrors.ErrUnimplemented, 501, "not implemented"},
 		{orberrors.ErrUnavailable, 503, "service unavailable"},
-		{orberrors.ErrInternalServerError, 500, "internal server error"},
+		{orberrors.ErrInternalServerError, 500, testInternalServerError},
 		{orberrors.ErrUnauthorized, 401, "unauthorized"},
 		{orberrors.ErrRequestTimeout, 408, "request timeout"},
 		{orberrors.ErrBadRequest, 400, "bad request"},

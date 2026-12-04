@@ -4,6 +4,8 @@ package drpc
 import (
 	"context"
 	"crypto/tls"
+	"errors"
+	"maps"
 	"net"
 	"time"
 
@@ -58,23 +60,6 @@ type Transport struct {
 
 // Start starts the transport.
 func (t *Transport) Start() error {
-	factory := func(dialCtx context.Context, addr string, _ *tls.Config) (*drpcconn.Conn, error) {
-		// Use the dial timeout from options
-		timeoutCtx, cancel := context.WithTimeout(dialCtx, time.Duration(t.config.DialTimeout))
-		defer cancel()
-
-		dialer := net.Dialer{}
-		rawconn, err := dialer.DialContext(timeoutCtx, t.network, addr)
-
-		if err != nil {
-			t.logger.Error("Failed to dial DRPC server", "address", addr, "error", err)
-			return nil, err
-		}
-
-		// Create a new DRPC connection
-		return drpcconn.New(rawconn), nil
-	}
-
 	t.logger.Debug(
 		"Creating a transport pool",
 		"pool_hosts", t.config.PoolHosts,
@@ -83,7 +68,7 @@ func (t *Transport) Start() error {
 		"pool_ttl", t.config.PoolTTL,
 	)
 
-	pool, err := pool.New(factory, t.config.PoolHosts*t.config.PoolSize, time.Duration(t.config.PoolTTL))
+	pool, err := pool.New(t.dial, t.config.PoolHosts*t.config.PoolSize, time.Duration(t.config.PoolTTL))
 	if err != nil {
 		return orberrors.From(err)
 	}
@@ -116,7 +101,6 @@ func (t *Transport) Request(ctx context.Context, infos client.RequestInfos, req 
 	}
 
 	// Add metadata to drpc request
-	// Add metadata to drpc request
 	md := opts.Metadata
 	if md == nil {
 		md = map[string]string{}
@@ -128,22 +112,10 @@ func (t *Transport) Request(ctx context.Context, infos client.RequestInfos, req 
 	// Add request infos to context
 	ctx = context.WithValue(ctx, client.RequestInfosKey{}, &infos)
 
-	if t.config == nil || t.config.Codecs == nil {
-		return orberrors.ErrInternalServerError.WrapNew("no codec registry configured")
-	}
-
 	// Get codecs for content type conversion
-	contentTypeCodec, err := t.config.Codecs.GetMime(opts.ContentType)
+	contentTypeCodec, protoCodec, err := t.getCodecs(opts.ContentType)
 	if err != nil {
-		return orberrors.From(err)
-	}
-
-	protoCodec := contentTypeCodec
-	if opts.ContentType != codecs.MimeProto {
-		protoCodec, err = t.config.Codecs.GetMime(codecs.MimeProto)
-		if err != nil {
-			return orberrors.From(err)
-		}
+		return err
 	}
 
 	// Create context with timeout for the request
@@ -154,16 +126,18 @@ func (t *Transport) Request(ctx context.Context, infos client.RequestInfos, req 
 	mdResult := &message.Response{}
 
 	// Invoke the RPC method
-	if err := conn.Invoke(
+	err = conn.Invoke(
 		reqCtx,
 		infos.Endpoint,
 		&encoder{marshaler: contentTypeCodec, unmarshaler: protoCodec},
 		req,
 		mdResult,
-	); err != nil {
+	)
+	if err != nil {
 		conn.Unhealthy()
 
-		if closeErr := conn.Close(); closeErr != nil {
+		closeErr := conn.Close()
+		if closeErr != nil {
 			t.logger.Error("Failed to close failed connection", "error", closeErr)
 		}
 
@@ -180,30 +154,10 @@ func (t *Transport) Request(ctx context.Context, infos client.RequestInfos, req 
 
 	// Retrieve metadata from drpc.
 	if opts.ResponseMetadata != nil {
-		for k, v := range mdResult.GetMetadata() {
-			opts.ResponseMetadata[k] = v
-		}
+		maps.Copy(opts.ResponseMetadata, mdResult.GetMetadata())
 	}
 
-	// Unmarshal the result.
-	if opts.ContentType == codecs.MimeProto {
-		if err := mdResult.GetData().UnmarshalTo(result.(proto.Message)); err != nil { //nolint:errcheck
-			return orberrors.From(err)
-		}
-	} else {
-		// Convert the Any proto message to JSON first
-		jsonBytes, err := protojson.Marshal(mdResult.GetData())
-		if err != nil {
-			return orberrors.From(err)
-		}
-
-		// Use contentTypeCodec to unmarshal the JSON into the result
-		if err := contentTypeCodec.Unmarshal(jsonBytes, result); err != nil {
-			return orberrors.From(err)
-		}
-	}
-
-	return nil
+	return unmarshalResponse(mdResult, opts.ContentType, contentTypeCodec, result)
 }
 
 // Stream creates a bidirectional DRPC stream to the service endpoint.
@@ -218,25 +172,7 @@ func (t *Transport) Stream(ctx context.Context, infos client.RequestInfos, opts 
 		ctx, cancel = context.WithCancel(ctx)
 	}
 
-	factory := func(dialCtx context.Context, addr string, _ *tls.Config) (*drpcconn.Conn, error) {
-		// Use the dial timeout from options
-		timeoutCtx, cancel := context.WithTimeout(dialCtx, time.Duration(t.config.DialTimeout))
-		defer cancel()
-
-		dialer := net.Dialer{}
-		rawconn, err := dialer.DialContext(timeoutCtx, t.network, addr)
-
-		if err != nil {
-			t.logger.Error("Failed to dial DRPC server", "address", addr, "error", err)
-			return nil, err
-		}
-
-		// Create a new DRPC connection
-		return drpcconn.New(rawconn), nil
-	}
-
-	// Get an existing connection from the pool
-	conn, err := factory(ctx, infos.Address, nil)
+	conn, err := t.dial(ctx, infos.Address, nil)
 	if err != nil {
 		cancel()
 		return nil, orberrors.From(err)
@@ -247,33 +183,14 @@ func (t *Transport) Stream(ctx context.Context, infos client.RequestInfos, opts 
 	md["Content-Type"] = opts.ContentType
 	ctx = drpcmetadata.AddPairs(ctx, md)
 
-	if t.config == nil || t.config.Codecs == nil {
-		_ = conn.Close() //nolint:errcheck
-		cancel()
-
-		return nil, orberrors.ErrInternalServerError.WrapNew("no codec registry configured")
-	}
-
 	// Get codecs for content type conversion
-	contentTypeCodec, err := t.config.Codecs.GetMime(opts.ContentType)
+	contentTypeCodec, protoCodec, err := t.getCodecs(opts.ContentType)
 	if err != nil {
 		_ = conn.Close() //nolint:errcheck
 
 		cancel()
 
-		return nil, orberrors.From(err)
-	}
-
-	protoCodec := contentTypeCodec
-	if opts.ContentType != codecs.MimeProto {
-		protoCodec, err = t.config.Codecs.GetMime(codecs.MimeProto)
-		if err != nil {
-			_ = conn.Close() //nolint:errcheck
-
-			cancel()
-
-			return nil, orberrors.From(err)
-		}
+		return nil, err
 	}
 
 	// Create a new DRPC stream
@@ -306,6 +223,74 @@ func (t *Transport) Stream(ctx context.Context, infos client.RequestInfos, opts 
 			unmarshaler: protoCodec,
 		},
 	}, nil
+}
+
+func (t *Transport) dial(dialCtx context.Context, addr string, _ *tls.Config) (*drpcconn.Conn, error) {
+	// Use the dial timeout from options
+	timeoutCtx, cancel := context.WithTimeout(dialCtx, time.Duration(t.config.DialTimeout))
+	defer cancel()
+
+	dialer := net.Dialer{}
+
+	rawconn, err := dialer.DialContext(timeoutCtx, t.network, addr)
+	if err != nil {
+		t.logger.Error("Failed to dial DRPC server", "address", addr, "error", err)
+		return nil, err
+	}
+
+	// Create a new DRPC connection
+	return drpcconn.New(rawconn), nil
+}
+
+func (t *Transport) getCodecs(contentType string) (codecs.Marshaler, codecs.Marshaler, error) {
+	if t.config == nil || t.config.Codecs == nil {
+		return nil, nil, orberrors.ErrInternalServerError.WrapNew("no codec registry configured")
+	}
+
+	contentTypeCodec, err := t.config.Codecs.GetMime(contentType)
+	if err != nil {
+		return nil, nil, orberrors.From(err)
+	}
+
+	protoCodec := contentTypeCodec
+	if contentType != codecs.MimeProto {
+		protoCodec, err = t.config.Codecs.GetMime(codecs.MimeProto)
+		if err != nil {
+			return nil, nil, orberrors.From(err)
+		}
+	}
+
+	return contentTypeCodec, protoCodec, nil
+}
+
+func unmarshalResponse(mdResult *message.Response, contentType string, contentTypeCodec codecs.Marshaler, result any) error {
+	if contentType == codecs.MimeProto {
+		protoMsg, ok := result.(proto.Message)
+		if !ok {
+			return orberrors.From(errors.New("result is not a proto.Message"))
+		}
+
+		err := mdResult.GetData().UnmarshalTo(protoMsg)
+		if err != nil {
+			return orberrors.From(err)
+		}
+
+		return nil
+	}
+
+	// Convert the Any proto message to JSON first
+	jsonBytes, err := protojson.Marshal(mdResult.GetData())
+	if err != nil {
+		return orberrors.From(err)
+	}
+
+	// Use contentTypeCodec to unmarshal the JSON into the result
+	err = contentTypeCodec.Unmarshal(jsonBytes, result)
+	if err != nil {
+		return orberrors.From(err)
+	}
+
+	return nil
 }
 
 // NewTransport creates a Transport.

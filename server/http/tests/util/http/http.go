@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"testing"
@@ -15,7 +14,6 @@ import (
 
 	"github.com/pkg/errors"
 	"github.com/quic-go/quic-go/http3"
-	"golang.org/x/net/http2"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/go-orb/plugins/server/http/headers"
@@ -93,12 +91,12 @@ func RefreshClients() {
 		},
 	}
 
+	protocols := new(http.Protocols)
+	protocols.SetUnencryptedHTTP2(true)
+
 	httpH2CClient = &http.Client{
-		Transport: &http2.Transport{
-			AllowHTTP: true,
-			DialTLS: func(network, addr string, _ *tls.Config) (net.Conn, error) {
-				return net.Dial(network, addr)
-			},
+		Transport: &http.Transport{
+			Protocols: protocols,
 		},
 	}
 }
@@ -149,15 +147,24 @@ func TestTLSProto(tb testing.TB, addr string) error {
 	tb.Helper()
 	tb.Log("Testing TLS")
 
-	conn, err := tls.Dial("tcp", addr, &tls.Config{
-		InsecureSkipVerify: true, //nolint:gosec
-		NextProtos:         []string{"HTTP/3.0", "My custom proto", "ClientGarbage"},
-	})
+	dialer := &tls.Dialer{
+		Config: &tls.Config{
+			InsecureSkipVerify: true, //nolint:gosec
+			NextProtos:         []string{"HTTP/3.0", "My custom proto", "ClientGarbage"},
+		},
+	}
+
+	conn, err := dialer.DialContext(tb.Context(), "tcp", addr)
 	if err != nil {
 		return fmt.Errorf("failed to dial TLS tcp connection: %w", err)
 	}
 
-	state := conn.ConnectionState()
+	tlsConn, ok := conn.(*tls.Conn)
+	if !ok {
+		return errors.New("expected *tls.Conn from tls.Dialer")
+	}
+
+	state := tlsConn.ConnectionState()
 	tb.Log(state.NegotiatedProtocol)
 
 	return nil
@@ -165,7 +172,9 @@ func TestTLSProto(tb testing.TB, addr string) error {
 
 func checkJSONResponse(body []byte, name string) error {
 	var data map[string]string
-	if err := json.Unmarshal(body, &data); err != nil {
+
+	err := json.Unmarshal(body, &data)
+	if err != nil {
 		return errors.Wrap(err, "Failed to unmarhsal data")
 	}
 
@@ -178,7 +187,9 @@ func checkJSONResponse(body []byte, name string) error {
 
 func checkProtoResponse(body []byte, name string) error {
 	var data pb.CallResponse
-	if err := proto.Unmarshal(body, &data); err != nil {
+
+	err := proto.Unmarshal(body, &data)
+	if err != nil {
 		return errors.Wrap(err, "Failed to unmarhsal data")
 	}
 
@@ -213,7 +224,8 @@ func makePostReq(tb testing.TB, addr, ct string, data []byte, client *http.Clien
 	}
 
 	defer func() {
-		if err = resp.Body.Close(); err != nil {
+		err = resp.Body.Close()
+		if err != nil {
 			tb.Errorf("failed to close body: %v", err)
 		}
 	}()

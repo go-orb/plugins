@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/go-orb/go-orb/codecs"
@@ -13,6 +14,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+)
+
+const (
+	testJSONFile = "test.json"
+	testKeyName  = "name"
 )
 
 func newTestSource() *Source {
@@ -65,13 +71,7 @@ func TestGetMarshaler(t *testing.T) {
 				if marshaler != nil {
 					ext := filepath.Ext(tt.path)
 					exts := marshaler.Exts()
-					found := false
-					for _, supportedExt := range exts {
-						if ext == supportedExt {
-							found = true
-							break
-						}
-					}
+					found := slices.Contains(exts, ext)
 					assert.True(t, found, "Marshaler doesn't support expected extension %s", ext)
 				}
 			}
@@ -89,26 +89,26 @@ func TestReadFromBase64(t *testing.T) {
 		path       string
 		b64Content string
 		wantErr    bool
-		wantData   map[string]interface{}
+		wantData   map[string]any
 	}{
 		{
 			name:       "Valid JSON data",
-			path:       "test.json",
+			path:       testJSONFile,
 			b64Content: base64.URLEncoding.EncodeToString([]byte(`{"foo":"bar"}`)),
 			wantErr:    false,
-			wantData: map[string]interface{}{
+			wantData: map[string]any{
 				"foo": "bar",
 			},
 		},
 		{
 			name:       "Invalid base64 data",
-			path:       "test.json",
+			path:       testJSONFile,
 			b64Content: "invalid-base64",
 			wantErr:    true,
 		},
 		{
 			name:       "Invalid JSON data",
-			path:       "test.json",
+			path:       testJSONFile,
 			b64Content: base64.URLEncoding.EncodeToString([]byte(`{invalid-json}`)),
 			wantErr:    true,
 		},
@@ -162,15 +162,15 @@ func TestReadFromFile(t *testing.T) {
 		name     string
 		path     string
 		wantErr  bool
-		wantData map[string]interface{}
+		wantData map[string]any
 	}{
 		{
 			name:    "Valid JSON file",
 			path:    jsonFile,
 			wantErr: false,
-			wantData: map[string]interface{}{
-				"name":  "test",
-				"value": float64(123), // JSON numbers are unmarshaled as float64
+			wantData: map[string]any{
+				testKeyName: "test",
+				"value":     float64(123), // JSON numbers are unmarshaled as float64
 			},
 		},
 		{
@@ -221,22 +221,22 @@ func TestRead(t *testing.T) {
 		name     string
 		url      string
 		wantErr  bool
-		wantData map[string]interface{}
+		wantData map[string]any
 	}{
 		{
 			name:    "Valid file URL",
 			url:     "file://" + jsonFile,
 			wantErr: false,
-			wantData: map[string]interface{}{
-				"name": "file-test",
+			wantData: map[string]any{
+				testKeyName: "file-test",
 			},
 		},
 		{
 			name:    "Valid base64 URL",
 			url:     "file:///memory.json?base64=" + base64.URLEncoding.EncodeToString([]byte(`{"name":"base64-test"}`)),
 			wantErr: false,
-			wantData: map[string]interface{}{
-				"name": "base64-test",
+			wantData: map[string]any{
+				testKeyName: "base64-test",
 			},
 		},
 		{

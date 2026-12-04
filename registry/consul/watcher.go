@@ -11,9 +11,16 @@ import (
 	"github.com/hashicorp/go-hclog"
 )
 
+const (
+	watchParamType    = "type"
+	watchParamService = "service"
+)
+
 var _ registry.Watcher = (*consulWatcher)(nil)
 
 type consulWatcher struct {
+	sync.RWMutex
+
 	r        *RegistryConsul
 	wo       registry.WatchOptions
 	wp       *watch.Plan
@@ -22,7 +29,6 @@ type consulWatcher struct {
 	next chan *registry.Result
 	exit chan bool
 
-	sync.RWMutex
 	nodes map[string]registry.ServiceNode
 }
 
@@ -44,8 +50,8 @@ func newConsulWatcher(regConsul *RegistryConsul, opts ...registry.WatchOption) (
 	// If a specific service is provided, watch that service
 	if len(wo.Service) > 0 {
 		wp, err := watch.Parse(map[string]any{
-			"service": wo.Service,
-			"type":    "service",
+			watchParamService: wo.Service,
+			watchParamType:    watchParamService,
 		})
 		if err != nil {
 			return nil, err
@@ -62,7 +68,7 @@ func newConsulWatcher(regConsul *RegistryConsul, opts ...registry.WatchOption) (
 	} else {
 		// If no service name is specified, watch all services
 		wp, err := watch.Parse(map[string]any{
-			"type": "services",
+			watchParamType: "services",
 		})
 		if err != nil {
 			return nil, err
@@ -81,6 +87,35 @@ func newConsulWatcher(regConsul *RegistryConsul, opts ...registry.WatchOption) (
 	return watcher, nil
 }
 
+func (cw *consulWatcher) Next() (*registry.Result, error) {
+	select {
+	case <-cw.exit:
+		return nil, registry.ErrWatcherStopped
+	case r := <-cw.next:
+		return r, nil
+	}
+}
+
+func (cw *consulWatcher) Stop() error {
+	select {
+	case <-cw.exit:
+		return nil
+	default:
+		// stop the watchers
+		for _, wp := range cw.watchers {
+			wp.Stop()
+		}
+
+		if cw.wp != nil {
+			cw.wp.Stop()
+		}
+
+		close(cw.exit)
+	}
+
+	return nil
+}
+
 func (cw *consulWatcher) serviceHandler(_ uint64, data any) {
 	entries, entriesOk := data.([]*api.ServiceEntry)
 	if !entriesOk {
@@ -94,8 +129,8 @@ func (cw *consulWatcher) serviceHandler(_ uint64, data any) {
 		svcMeta := map[string]string{}
 
 		for k, v := range node.Service.Meta {
-			if strings.HasPrefix(k, metaPrefix) {
-				svcMeta[strings.TrimPrefix(k, metaPrefix)] = v
+			if after, ok := strings.CutPrefix(k, metaPrefix); ok {
+				svcMeta[after] = v
 			}
 		}
 
@@ -122,6 +157,7 @@ func (cw *consulWatcher) serviceHandler(_ uint64, data any) {
 
 	// Get a copy of the current services
 	cw.RLock()
+
 	currentNodes := make(map[string]registry.ServiceNode)
 	maps.Copy(currentNodes, cw.nodes)
 	cw.RUnlock()
@@ -205,8 +241,8 @@ func (cw *consulWatcher) handle(_ uint64, data any) {
 		}
 
 		wp, err := watch.Parse(map[string]any{
-			"type":    "service",
-			"service": service,
+			watchParamType:    watchParamService,
+			watchParamService: service,
 		})
 		if err == nil {
 			wp.Logger = hclog.New(&hclog.LoggerOptions{Level: hclog.Off})
@@ -231,6 +267,7 @@ func (cw *consulWatcher) handle(_ uint64, data any) {
 			for id, node := range cw.nodes {
 				if _, _, name := splitID(id); name == k {
 					cw.next <- &registry.Result{Action: registry.Delete, Node: node}
+
 					delete(cw.nodes, id)
 				}
 			}
@@ -238,33 +275,4 @@ func (cw *consulWatcher) handle(_ uint64, data any) {
 			cw.Unlock()
 		}
 	}
-}
-
-func (cw *consulWatcher) Next() (*registry.Result, error) {
-	select {
-	case <-cw.exit:
-		return nil, registry.ErrWatcherStopped
-	case r := <-cw.next:
-		return r, nil
-	}
-}
-
-func (cw *consulWatcher) Stop() error {
-	select {
-	case <-cw.exit:
-		return nil
-	default:
-		// stop the watchers
-		for _, wp := range cw.watchers {
-			wp.Stop()
-		}
-
-		if cw.wp != nil {
-			cw.wp.Stop()
-		}
-
-		close(cw.exit)
-	}
-
-	return nil
 }

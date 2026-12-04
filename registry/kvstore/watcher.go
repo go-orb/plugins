@@ -58,7 +58,8 @@ func (w *Watcher) Next() (*registry.Result, error) {
 			return nil, orberrors.ErrBadRequest.Wrap(err)
 		}
 	} else {
-		if err := w.codec.Unmarshal(kve.Value, &svc); err != nil {
+		err := w.codec.Unmarshal(kve.Value, &svc)
+		if err != nil {
 			_ = w.stop() //nolint:errcheck
 			return nil, orberrors.ErrInternalServerError.Wrap(err)
 		}

@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 
 	"log/slog"
 
@@ -71,7 +72,7 @@ type Server struct {
 
 	started bool
 
-	activeRequests int64 // accessed atomically
+	activeRequests atomic.Int64 // accessed atomically
 }
 
 // Provide creates a new entrypoint for a single address. You can create
@@ -89,7 +90,8 @@ func Provide(
 ) (server.Entrypoint, error) {
 	cfg := NewConfig(opts...)
 
-	if err := config.Parse(nil, "", configData, cfg); err != nil && !errors.Is(err, config.ErrNoSuchKey) {
+	err := config.Parse(nil, "", configData, cfg)
+	if err != nil && !errors.Is(err, config.ErrNoSuchKey) {
 		return nil, err
 	}
 
@@ -146,11 +148,12 @@ func (s *Server) Start(ctx context.Context) error {
 	if s.config.Network == networkUnix { //nolint:nestif
 		s.config.Insecure = true
 
-		if err := os.MkdirAll(filepath.Dir(s.config.Address), 0o700); err != nil {
+		err := os.MkdirAll(filepath.Dir(s.config.Address), 0o700)
+		if err != nil {
 			return fmt.Errorf("while creating the directory for %s: %w", s.config.Address, err)
 		}
 
-		s.listenerTCP, err = net.Listen(s.config.Network, s.config.Address)
+		s.listenerTCP, err = (&net.ListenConfig{}).Listen(ctx, s.config.Network, s.config.Address)
 		if err != nil {
 			return fmt.Errorf("failed to create listener for %s: %w", s.config.Address, err)
 		}
@@ -162,7 +165,8 @@ func (s *Server) Start(ctx context.Context) error {
 			return fmt.Errorf("http validate addr '%s': %w", s.config.Address, err)
 		}
 
-		if err := addr.ValidateAddress(s.config.Address); err != nil {
+		err = addr.ValidateAddress(s.config.Address)
+		if err != nil {
 			return err
 		}
 
@@ -193,13 +197,15 @@ func (s *Server) Start(ctx context.Context) error {
 	s.logger.Info("HTTP server listening")
 
 	go func() {
-		if err = s.httpServer.Start(s.listenerTCP); err != nil {
+		err = s.httpServer.Start(s.listenerTCP)
+		if err != nil {
 			s.logger.Error("failed to start HTTP server: %w", "err", err)
 		}
 	}()
 
 	if !s.config.HTTP3 || s.config.Network == networkUnix {
-		if err := s.registryRegister(ctx); err != nil {
+		err := s.registryRegister(ctx)
+		if err != nil {
 			return fmt.Errorf("failed to register the HTTP server: %w", err)
 		}
 
@@ -217,12 +223,14 @@ func (s *Server) Start(ctx context.Context) error {
 	s.http3Server = s.newHTTP3Server()
 
 	go func() {
-		if err := s.http3Server.Start(); err != nil {
+		err := s.http3Server.Start()
+		if err != nil {
 			s.logger.Error("failed to start HTTP3 server", "error", err)
 		}
 	}()
 
-	if err := s.registryRegister(ctx); err != nil {
+	err = s.registryRegister(ctx)
+	if err != nil {
 		return fmt.Errorf("failed to register the HTTP server: %w", err)
 	}
 
@@ -242,7 +250,8 @@ func (s *Server) Stop(ctx context.Context) error {
 
 	s.logger.Debug("Stopping")
 
-	if err := s.registryDeregister(ctx); err != nil {
+	err := s.registryDeregister(ctx)
+	if err != nil {
 		return err
 	}
 
@@ -269,10 +278,9 @@ func (s *Server) Stop(ctx context.Context) error {
 		_ = l.Close() //nolint:errcheck
 	}(s.httpServer, s.listenerTCP)
 
-	var err error
-
 	for i := 0; i < c; i++ {
-		if nerr := <-errChan; nerr != nil {
+		nerr := <-errChan
+		if nerr != nil {
 			err = nerr
 		}
 	}

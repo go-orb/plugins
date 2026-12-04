@@ -41,6 +41,7 @@ type Pool struct {
 // ClientConn is the wrapper for a drpc conn.
 type ClientConn struct {
 	*drpcconn.Conn
+
 	addr          string
 	pool          *Pool
 	timeUsed      time.Time
@@ -74,10 +75,12 @@ func New(factory FactoryWithContext, capacity int, idleTimeout time.Duration, ma
 // GetClients returns the chan of clients for the given addr.
 func (p *Pool) GetClients(addr string) chan ClientConn {
 	p.mu.RLock()
+
 	if clients, ok := p.clients[addr]; ok {
 		p.mu.RUnlock()
 		return clients
 	}
+
 	p.mu.RUnlock()
 
 	p.mu.Lock()
@@ -217,6 +220,7 @@ func (c *ClientConn) Close() error {
 	} else {
 		wrapper.timeInitiated = c.timeInitiated
 	}
+
 	select {
 	case c.pool.GetClients(c.addr) <- wrapper:
 		// All good

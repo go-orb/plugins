@@ -21,13 +21,13 @@ func convertReceived(msg any, received any) error {
 	// Handle case where request is a pointer
 	origReqValue := reqValue
 
-	if reqValue.Kind() == reflect.Ptr && !reqValue.IsNil() {
+	if reqValue.Kind() == reflect.Pointer && !reqValue.IsNil() {
 		// For pointers, we might need to use the dereferenced value
 		reqValue = reqValue.Elem()
 	}
 
 	msgValue := reflect.ValueOf(msg)
-	if msgValue.Kind() == reflect.Ptr && !msgValue.IsNil() {
+	if msgValue.Kind() == reflect.Pointer && !msgValue.IsNil() {
 		msgValue = msgValue.Elem()
 
 		// Try direct assignment if types match exactly
@@ -68,7 +68,8 @@ func convertReceived(msg any, received any) error {
 		}
 	}
 
-	if err := json.Unmarshal(b, msg); err != nil {
+	err = json.Unmarshal(b, msg)
+	if err != nil {
 		return orberrors.ErrInternalServerError.Wrap(err)
 	}
 
@@ -105,7 +106,8 @@ func (s *Server) Stream(
 
 	// Create the server stream handler
 	go func() {
-		if err := s.mux.HandleRPC(sStream, endpoint); err != nil {
+		err := s.mux.HandleRPC(sStream, endpoint)
+		if err != nil {
 			select {
 			case cStream.errCh <- err:
 			default:

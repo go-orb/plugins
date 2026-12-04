@@ -118,30 +118,20 @@ We do not accept commit's with a "replace" line in a go.mod.
 
 ### Run the tests
 
-Install [dagger](https://docs.dagger.io/quickstart/cli)
-
 ```sh
-dagger call test --root=.
+just test
 ```
 
 ### Check linting
 
 ```sh
-dagger call lint --root=.
+just lint
 ```
 
 #### Run the tests for a single plugin
 
 ```sh
-cd server/http
-go test ./... -v -race -cover
-cd ...
-```
-
-or with dagger
-
-```sh
-dagger call test --root=./server/http
+go test ./server/http/... -v -race -cover
 ```
 
 ### Quirks

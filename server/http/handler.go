@@ -30,7 +30,8 @@ func NewGRPCHandler[Tin any, Tout any](
 	return func(resp http.ResponseWriter, req *http.Request) {
 		inBody := new(Tin)
 
-		if _, err := srv.decodeBody(resp, req, inBody); err != nil {
+		_, err := srv.decodeBody(resp, req, inBody)
+		if err != nil {
 			srv.logger.Error("failed to decode request body", "error", err)
 			WriteError(resp, orberrors.ErrBadRequest.Wrap(err))
 
@@ -81,7 +82,8 @@ func NewGRPCHandler[Tin any, Tout any](
 			resp.Header().Set(k, v)
 		}
 
-		if err := srv.encodeBody(resp, req, out); err != nil {
+		err = srv.encodeBody(resp, req, out)
+		if err != nil {
 			srv.logger.Error("failed to encode response body", "error", err)
 			WriteError(resp, err)
 
@@ -98,9 +100,9 @@ func WriteError(w http.ResponseWriter, err error) {
 
 	if orbe, ok := orberrors.As(err); ok {
 		w.WriteHeader(orbe.Code)
-		fmt.Fprint(w, orbe.Error()) //nolint:errcheck
+		fmt.Fprint(w, orbe.Error()) //nolint:errcheck,gosec
 	} else {
 		w.WriteHeader(http.StatusInternalServerError)
-		fmt.Fprint(w, err.Error()) //nolint:errcheck
+		fmt.Fprint(w, err.Error()) //nolint:errcheck,gosec
 	}
 }

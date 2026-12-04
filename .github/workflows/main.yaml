@@ -1,0 +1,39 @@
+name: Main
+on:
+  push:
+    branches:
+      - main
+
+permissions: read-all
+jobs:
+  golangci:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.4"
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: latest
+          args: --timeout=10m
+  test:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.4"
+      - name: Prepare test binaries
+        run: |
+          ./event/tests/scripts/pre_test.sh
+          ./registry/consul/scripts/pre_test.sh
+      - name: Run unit tests
+        run: go test ./... -v -race -cover

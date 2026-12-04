@@ -41,13 +41,6 @@ func WithStore(s *Store) registry.Option {
 	}
 }
 
-// ApplyOptions applies a set of options to the config.
-func (c *Config) ApplyOptions(opts ...registry.Option) {
-	for _, o := range opts {
-		o(c)
-	}
-}
-
 // NewConfig creates a new config object.
 func NewConfig(opts ...registry.Option) Config {
 	cfg := Config{
@@ -59,4 +52,11 @@ func NewConfig(opts ...registry.Option) Config {
 	cfg.ApplyOptions(opts...)
 
 	return cfg
+}
+
+// ApplyOptions applies a set of options to the config.
+func (c *Config) ApplyOptions(opts ...registry.Option) {
+	for _, o := range opts {
+		o(c)
+	}
 }

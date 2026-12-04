@@ -15,6 +15,7 @@ import (
 
 type streamWrapper struct {
 	drpc.Stream
+
 	ctx context.Context
 }
 
@@ -30,12 +31,13 @@ func (m *Mux) HandleRPC(stream drpc.Stream, rpc string) (err error) {
 	req := any(stream)
 
 	if data.in1 != streamType {
-		msg, ok := reflect.New(data.in1.Elem()).Interface().(drpc.Message)
+		msg, ok := reflect.TypeAssert[drpc.Message](reflect.New(data.in1.Elem()))
 		if !ok {
 			return drpc.InternalError.New("invalid rpc input type")
 		}
 
-		if err := stream.MsgRecv(msg, data.enc); err != nil {
+		err := stream.MsgRecv(msg, data.enc)
+		if err != nil {
 			return errs.Wrap(err)
 		}
 
@@ -57,7 +59,6 @@ func (m *Mux) HandleRPC(stream drpc.Stream, rpc string) (err error) {
 
 	// Calls all middlewares until the actual call.
 	out, err := h(ctx, req)
-
 	if err != nil {
 		return err
 	}

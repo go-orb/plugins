@@ -61,7 +61,8 @@ func (s *Source) readFromBase64(path, b64Content string) (map[string]any, error)
 	}
 
 	// Unmarshal the data.
-	if err := marshaler.Unmarshal(data, &result); err != nil {
+	err = marshaler.Unmarshal(data, &result)
+	if err != nil {
 		return nil, fmt.Errorf("failed to unmarshal base64 config: %w", err)
 	}
 
@@ -71,32 +72,36 @@ func (s *Source) readFromBase64(path, b64Content string) (map[string]any, error)
 // readFromFile reads config from a filesystem path.
 func (s *Source) readFromFile(path string) (map[string]any, error) {
 	result := map[string]any{}
+	cleanPath := filepath.Clean(path)
 
 	// Check if file exists
-	if _, err := os.Stat(path); err != nil {
+	_, err := os.Stat(cleanPath) //nolint:gosec
+	if err != nil {
 		return nil, fmt.Errorf("%w: %w", config.ErrFileNotFound, err)
 	}
 
 	// Get marshaler for file extension.
-	marshaler := s.getMarshaler(path)
+	marshaler := s.getMarshaler(cleanPath)
 	if marshaler == nil {
 		return nil, config.ErrCodecNotFound
 	}
 
 	// Open and read the file.
-	fh, err := os.Open(filepath.Clean(path))
+	fh, err := os.Open(cleanPath) //nolint:gosec
 	if err != nil {
 		return nil, fmt.Errorf("failed to open config file: %w", err)
 	}
 
 	defer func() {
-		if err := fh.Close(); err != nil {
+		err := fh.Close()
+		if err != nil {
 			log.Error("failed to close config file", "path", path, "error", err)
 		}
 	}()
 
 	// Decode the file content.
-	if err := marshaler.NewDecoder(fh).Decode(&result); err != nil {
+	err = marshaler.NewDecoder(fh).Decode(&result)
+	if err != nil {
 		return nil, fmt.Errorf("failed to decode config file: %w", err)
 	}
 

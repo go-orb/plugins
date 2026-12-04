@@ -77,12 +77,13 @@ func (s *Server) Start(ctx context.Context) error {
 	listener := s.config.Listener
 	if listener == nil {
 		if s.config.Network == "unix" {
-			if err := os.MkdirAll(filepath.Dir(s.config.Address), 0o700); err != nil {
+			err := os.MkdirAll(filepath.Dir(s.config.Address), 0o700)
+			if err != nil {
 				return fmt.Errorf("while creating the directory for %s: %w", s.config.Address, err)
 			}
 		}
 
-		listener, err = net.Listen(s.config.Network, s.config.Address)
+		listener, err = (&net.ListenConfig{}).Listen(ctx, s.config.Network, s.config.Address)
 		if err != nil {
 			return err
 		}
@@ -97,7 +98,8 @@ func (s *Server) Start(ctx context.Context) error {
 	s.ctx, s.cancelFunc = context.WithCancel(ctx)
 
 	go func() {
-		if err := s.server.Serve(s.ctx, listener); err != nil {
+		err := s.server.Serve(s.ctx, listener)
+		if err != nil {
 			s.logger.Error("while starting the dRPC Server", "error", err)
 		}
 	}()
@@ -220,7 +222,8 @@ func Provide(
 ) (orbserver.Entrypoint, error) {
 	cfg := NewConfig(opts...)
 
-	if err := config.Parse(nil, "", configData, cfg); err != nil && !errors.Is(err, config.ErrNoSuchKey) {
+	err := config.Parse(nil, "", configData, cfg)
+	if err != nil && !errors.Is(err, config.ErrNoSuchKey) {
 		return nil, err
 	}
 
@@ -242,7 +245,8 @@ func New(name string, version string, epName string, acfg any, logger log.Logger
 			return nil, fmt.Errorf("drpc validate addr '%s': %w", cfg.Address, err)
 		}
 
-		if err := addr.ValidateAddress(cfg.Address); err != nil {
+		err := addr.ValidateAddress(cfg.Address)
+		if err != nil {
 			return nil, err
 		}
 	}

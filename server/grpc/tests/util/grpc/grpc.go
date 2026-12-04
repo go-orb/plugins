@@ -40,18 +40,21 @@ func SetupServer(opts ...server.Option) (server.Entrypoint, func(t *testing.T), 
 	components := types.NewComponents()
 
 	regFactory := registry.NewFactory(registry.PluginRegistration{Name: mdns.Name, Factory: mdns.Provide})
+
 	reg, err := regFactory.New(nil, components, logger, registry.WithCodecs(codecReg))
 	if err != nil {
 		return nil, nil, fmt.Errorf("setup registry: %w", err)
 	}
 
 	opts = append([]server.Option{server.WithEntrypointCodecs(codecReg)}, opts...)
+
 	srv, err := mgrpc.New("app", "v1.0.0", "grpc", mgrpc.NewConfig(opts...), logger, reg)
 	if err != nil {
 		return nil, nil, fmt.Errorf("setup gRPC server: %w", err)
 	}
 
-	if err := srv.Start(context.Background()); err != nil {
+	err = srv.Start(context.Background())
+	if err != nil {
 		return nil, nil, fmt.Errorf("start: %w", err)
 	}
 
@@ -61,7 +64,8 @@ func SetupServer(opts ...server.Option) (server.Entrypoint, func(t *testing.T), 
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second*10)
 		defer cancel()
 
-		if err := srv.Stop(ctx); err != nil {
+		err := srv.Stop(ctx)
+		if err != nil {
 			t.Fatalf("failed to stop: %v", err)
 		}
 	}
@@ -79,9 +83,10 @@ func MakeRequest(addr, name string, tlsConfig *tls.Config) error {
 
 	resp := &proto.CallResponse{}
 
-	if err = conn.Invoke(context.Background(), "/echo.Streams/Call", &proto.CallRequest{
+	err = conn.Invoke(context.Background(), "/echo.Streams/Call", &proto.CallRequest{
 		Name: name,
-	}, resp); err != nil {
+	}, resp)
+	if err != nil {
 		return fmt.Errorf("grpc call: %w", err)
 	}
 
@@ -119,7 +124,7 @@ func NewUnaryMiddlware(i *atomic.Int64) grpc.UnaryServerInterceptor {
 
 // NewStreamMiddleware creates a new stream test middleware.
 func NewStreamMiddleware(i *atomic.Int64) grpc.StreamServerInterceptor {
-	return func(srv interface{}, ss grpc.ServerStream, _ *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+	return func(srv any, ss grpc.ServerStream, _ *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
 		i.Add(1)
 		return handler(srv, ss)
 	}

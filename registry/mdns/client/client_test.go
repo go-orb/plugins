@@ -52,7 +52,8 @@ func TestServer_StartStop(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 	defer func() {
-		if err := serv.Shutdown(); err != nil {
+		err := serv.Shutdown()
+		if err != nil {
 			t.Error(err)
 		}
 	}()
@@ -73,7 +74,8 @@ func TestServer_Lookup(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 	defer func() {
-		if err = serv.Shutdown(); err != nil {
+		err = serv.Shutdown()
+		if err != nil {
 			t.Error(err)
 		}
 	}()

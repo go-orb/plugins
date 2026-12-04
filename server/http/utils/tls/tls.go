@@ -137,7 +137,9 @@ func Certificate(host ...string) (tls.Certificate, error) {
 
 	// Create public key
 	certOut := bytes.NewBuffer(nil)
-	if err = pem.Encode(certOut, &pem.Block{Type: "CERTIFICATE", Bytes: derBytes}); err != nil {
+
+	err = pem.Encode(certOut, &pem.Block{Type: "CERTIFICATE", Bytes: derBytes})
+	if err != nil {
 		return emptyCert, err
 	}
 
@@ -149,7 +151,8 @@ func Certificate(host ...string) (tls.Certificate, error) {
 		return emptyCert, err
 	}
 
-	if err = pem.Encode(keyOut, &pem.Block{Type: "EC PRIVATE KEY", Bytes: b}); err != nil {
+	err = pem.Encode(keyOut, &pem.Block{Type: "EC PRIVATE KEY", Bytes: b})
+	if err != nil {
 		return emptyCert, err
 	}
 

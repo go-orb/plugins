@@ -13,6 +13,31 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+const (
+	schemeHTTP  = "http"
+	schemeHTTPS = "https"
+	schemeGRPC  = "grpc"
+	schemeDRPC  = "drpc"
+
+	versionV1 = "v1.0.0"
+	versionV2 = "v2.0.0"
+
+	testAddr1 = "10.0.1.1:8080"
+	testAddr2 = "10.0.1.2:8080"
+	testAddr3 = "10.0.1.3:8080"
+
+	metaRegion   = "region"
+	regionUSEast = "us-east"
+	regionUSWest = "us-west"
+	regionEUWest = "eu-west"
+
+	valTrue        = "true"
+	svcTestService = "test-service"
+	svcFilter      = "filter"
+	nsDefault      = "default"
+	nsProduction   = "production"
+)
+
 // TestSuite is the struct we use for tests.
 type TestSuite struct {
 	suite.Suite
@@ -44,12 +69,12 @@ func (r *TestSuite) SetupSuite() {
 
 	// All the test services.
 	r.services = []registry.ServiceNode{
-		{Name: "orb.test.svc.0", Version: "v1", Address: fmt.Sprintf("10.0.0.10:%d", basePort1), Scheme: "http", Node: "http"},
-		{Name: "orb.test.svc.1", Version: "v1", Address: fmt.Sprintf("10.0.0.10:%d", basePort1+1), Scheme: "grpc", Node: "grpc"},
+		{Name: "orb.test.svc.0", Version: "v1", Address: fmt.Sprintf("10.0.0.10:%d", basePort1), Scheme: schemeHTTP, Node: schemeHTTP},
+		{Name: "orb.test.svc.1", Version: "v1", Address: fmt.Sprintf("10.0.0.10:%d", basePort1+1), Scheme: schemeGRPC, Node: schemeGRPC},
 		{Name: "orb.test.svc.2", Version: "v1", Address: fmt.Sprintf("10.0.0.10:%d", basePort1+2), Scheme: "grpcs", Node: "grpcs"},
-		{Name: "orb.test.svc.3", Version: "v1", Address: fmt.Sprintf("10.0.0.11:%d", basePort2), Scheme: "http", Node: "https"},
+		{Name: "orb.test.svc.3", Version: "v1", Address: fmt.Sprintf("10.0.0.11:%d", basePort2), Scheme: schemeHTTP, Node: schemeHTTPS},
 		{Name: "orb.test.svc.4", Version: "v1", Address: fmt.Sprintf("10.0.0.11:%d", basePort2+1), Scheme: "http2", Node: "http2"},
-		{Name: "orb.test.svc.5", Version: "v1", Address: fmt.Sprintf("10.0.0.11:%d", basePort2+2), Scheme: "drpc", Node: "drpc"},
+		{Name: "orb.test.svc.5", Version: "v1", Address: fmt.Sprintf("10.0.0.11:%d", basePort2+2), Scheme: schemeDRPC, Node: schemeDRPC},
 	}
 
 	for _, reg := range r.Registries {
@@ -58,7 +83,8 @@ func (r *TestSuite) SetupSuite() {
 	}
 
 	for _, service := range r.services {
-		if err := r.Registries[0].Register(r.Ctx, service); err != nil {
+		err := r.Registries[0].Register(r.Ctx, service)
+		if err != nil {
 			r.Logger.Error("Failed to register service", "error", err, "service", service.Name)
 		}
 	}
@@ -71,7 +97,8 @@ func (r *TestSuite) TearDownSuite() {
 	ctx := context.Background()
 
 	for _, service := range r.services {
-		if err := r.Registries[0].Deregister(ctx, service); err != nil {
+		err := r.Registries[0].Deregister(ctx, service)
+		if err != nil {
 			r.Logger.Error("Failed to deregister service", "error", err, "service", service.Name)
 		}
 	}
@@ -86,7 +113,7 @@ func (r *TestSuite) TearDownSuite() {
 func (r *TestSuite) TestRegister() {
 	service := registry.ServiceNode{
 		Name:    "orb.test.svc.6",
-		Version: "v1.0.0",
+		Version: versionV1,
 		Node:    r.services[3].Node,
 		Address: r.services[3].Address,
 		Scheme:  r.services[3].Scheme,
@@ -129,53 +156,53 @@ func (r *TestSuite) TestGetAllNodesAndVersions() {
 		// Service 1: v1.0.0 with two nodes
 		{
 			Name:     baseName + ".svc1",
-			Version:  "v1.0.0",
-			Address:  "10.0.1.1:8080",
+			Version:  versionV1,
+			Address:  testAddr1,
 			Node:     "http1",
-			Scheme:   "http",
-			Metadata: map[string]string{"region": "us-east"},
+			Scheme:   schemeHTTP,
+			Metadata: map[string]string{metaRegion: regionUSEast},
 		},
 		{
 			Name:     baseName + ".svc1",
-			Version:  "v1.0.0",
-			Address:  "10.0.1.2:8080",
+			Version:  versionV1,
+			Address:  testAddr2,
 			Node:     "grpc1",
-			Scheme:   "grpc",
-			Metadata: map[string]string{"region": "us-west"},
+			Scheme:   schemeGRPC,
+			Metadata: map[string]string{metaRegion: regionUSWest},
 		},
 		// Service 1: v2.0.0 with one node
 		{
 			Name:     baseName + ".svc1",
-			Version:  "v2.0.0",
-			Address:  "10.0.1.3:8080",
-			Node:     "drpc",
-			Scheme:   "drpc",
-			Metadata: map[string]string{"region": "eu-west"},
+			Version:  versionV2,
+			Address:  testAddr3,
+			Node:     schemeDRPC,
+			Scheme:   schemeDRPC,
+			Metadata: map[string]string{metaRegion: regionEUWest},
 		},
 		// Service 2: v1.0.0 with three nodes with different transports
 		{
 			Name:     baseName + ".svc2",
-			Version:  "v1.0.0",
+			Version:  versionV1,
 			Address:  "10.0.2.1:8080",
 			Node:     "http-node",
-			Scheme:   "http",
-			Metadata: map[string]string{"region": "us-east"},
+			Scheme:   schemeHTTP,
+			Metadata: map[string]string{metaRegion: regionUSEast},
 		},
 		{
 			Name:     baseName + ".svc2",
-			Version:  "v1.0.0",
+			Version:  versionV1,
 			Address:  "10.0.2.2:8080",
 			Node:     "grpc-node",
-			Scheme:   "grpc",
-			Metadata: map[string]string{"region": "us-west"},
+			Scheme:   schemeGRPC,
+			Metadata: map[string]string{metaRegion: regionUSWest},
 		},
 		{
 			Name:     baseName + ".svc2",
-			Version:  "v1.0.0",
+			Version:  versionV1,
 			Address:  "10.0.2.3:8080",
 			Node:     "http3-node",
 			Scheme:   "http3",
-			Metadata: map[string]string{"region": "eu-west"},
+			Metadata: map[string]string{metaRegion: regionEUWest},
 		},
 	}
 
@@ -207,24 +234,24 @@ func (r *TestSuite) TestGetAllNodesAndVersions() {
 			}
 
 			// Verify we have both versions
-			r.Require().Contains(resultsMap, "v1.0.0", "v1.0.0 should be found")
-			r.Require().Contains(resultsMap, "v2.0.0", "v2.0.0 should be found")
+			r.Require().Contains(resultsMap, versionV1, "v1.0.0 should be found")
+			r.Require().Contains(resultsMap, versionV2, "v2.0.0 should be found")
 
 			// Verify v1.0.0 has 2 nodes
-			r.Require().Len(resultsMap["v1.0.0"], 2, "v1.0.0 should have 2 nodes")
+			r.Require().Len(resultsMap[versionV1], 2, "v1.0.0 should have 2 nodes")
 
 			// Verify v2.0.0 has 1 node
-			r.Require().Len(resultsMap["v2.0.0"], 1, "v2.0.0 should have 1 node")
+			r.Require().Len(resultsMap[versionV2], 1, "v2.0.0 should have 1 node")
 
 			// Verify transports are preserved for v1.0.0
 			schemes := map[string]bool{}
-			for _, node := range resultsMap["v1.0.0"] {
+			for _, node := range resultsMap[versionV1] {
 				schemes[node.Scheme] = true
 			}
 
 			r.Require().Len(schemes, 2, "Should have both http and grpc schemes")
-			r.Require().True(schemes["http"], "Should have http scheme")
-			r.Require().True(schemes["grpc"], "Should have grpc scheme")
+			r.Require().True(schemes[schemeHTTP], "Should have http scheme")
+			r.Require().True(schemes[schemeGRPC], "Should have grpc scheme")
 
 			// Test 2: GetService should return all nodes for service 2
 			service2Name := baseName + ".svc2"
@@ -239,8 +266,8 @@ func (r *TestSuite) TestGetAllNodesAndVersions() {
 			}
 
 			r.Require().Len(schemeSet, 3, "All three schemes should be present")
-			r.Require().True(schemeSet["http"], "HTTP scheme should be present")
-			r.Require().True(schemeSet["grpc"], "gRPC scheme should be present")
+			r.Require().True(schemeSet[schemeHTTP], "HTTP scheme should be present")
+			r.Require().True(schemeSet[schemeGRPC], "gRPC scheme should be present")
 			r.Require().True(schemeSet["http3"], "HTTP/3 scheme should be present")
 
 			// Test 3: ListServices should return all services
@@ -252,9 +279,10 @@ func (r *TestSuite) TestGetAllNodesAndVersions() {
 			service2Count := 0
 
 			for _, svc := range allServices {
-				if svc.Name == service1Name {
+				switch svc.Name {
+				case service1Name:
 					service1Count++
-				} else if svc.Name == service2Name {
+				case service2Name:
 					service2Count++
 				}
 			}
@@ -361,7 +389,7 @@ func (r *TestSuite) TestWatchServices() {
 	serviceName := "orb.test.watch" + time.Now().Format("20060102150405")
 	service := registry.ServiceNode{
 		Name:    serviceName,
-		Version: "v1.0.0",
+		Version: versionV1,
 		Node:    r.services[3].Node,
 		Address: r.services[3].Address,
 		Scheme:  r.services[3].Scheme,
@@ -378,7 +406,7 @@ func (r *TestSuite) TestWatchServices() {
 	r.NotNil(watcher)
 
 	// Update the service to trigger a watch event
-	service.Metadata = map[string]string{"updated": "true"} // Modify metadata to trigger update
+	service.Metadata = map[string]string{"updated": valTrue} // Modify metadata to trigger update
 
 	// Start a goroutine to listen for events
 	eventReceived := make(chan bool)
@@ -423,7 +451,7 @@ func (r *TestSuite) TestServiceUpdate() {
 	// Initial service
 	service := registry.ServiceNode{
 		Name:    "orb.test.update",
-		Version: "v1.0.0",
+		Version: versionV1,
 		Node:    r.services[0].Node,
 		Address: r.services[0].Address,
 		Scheme:  r.services[0].Scheme,
@@ -441,11 +469,11 @@ func (r *TestSuite) TestServiceUpdate() {
 	// Update the service by adding metadata
 	updatedService := registry.ServiceNode{
 		Name:     "orb.test.update",
-		Version:  "v1.0.0",
+		Version:  versionV1,
 		Node:     r.services[0].Node,
 		Address:  r.services[0].Address,
 		Scheme:   r.services[0].Scheme,
-		Metadata: map[string]string{"updated": "true"},
+		Metadata: map[string]string{"updated": valTrue},
 	}
 
 	// Register the updated service
@@ -458,7 +486,7 @@ func (r *TestSuite) TestServiceUpdate() {
 	r.Len(services, 1)
 
 	// Should have metadata updated
-	r.Equal("true", services[0].Metadata["updated"])
+	r.Equal(valTrue, services[0].Metadata["updated"])
 
 	// Cleanup
 	r.Require().NoError(r.Registries[0].Deregister(r.Ctx, updatedService))
@@ -469,14 +497,14 @@ func (r *TestSuite) TestServiceMetadata() {
 	// Service with metadata
 	service := registry.ServiceNode{
 		Name:    "orb.test.metadata",
-		Version: "v1.0.0",
+		Version: versionV1,
 		Node:    r.services[0].Node,
 		Address: r.services[0].Address,
 		Scheme:  r.services[0].Scheme,
 		Metadata: map[string]string{
-			"region": "us-west",
-			"env":    "test",
-			"secure": "true",
+			metaRegion: regionUSWest,
+			"env":      "test",
+			"secure":   valTrue,
 		},
 	}
 
@@ -490,7 +518,7 @@ func (r *TestSuite) TestServiceMetadata() {
 	r.Len(services, 1)
 
 	// Verify metadata was preserved
-	r.Equal(service.Metadata["region"], services[0].Metadata["region"])
+	r.Equal(service.Metadata[metaRegion], services[0].Metadata[metaRegion])
 	r.Equal(service.Metadata["env"], services[0].Metadata["env"])
 	r.Equal(service.Metadata["secure"], services[0].Metadata["secure"])
 
@@ -503,14 +531,14 @@ func (r *TestSuite) TestMultipleVersions() {
 	// Create services with same name but different versions
 	serviceV1 := registry.ServiceNode{
 		Name:    "orb.test.versions",
-		Version: "v1.0.0",
+		Version: versionV1,
 		Node:    "v1-node",
 		Address: r.services[0].Address,
 		Scheme:  r.services[0].Scheme,
 	}
 	serviceV2 := registry.ServiceNode{
 		Name:    "orb.test.versions",
-		Version: "v2.0.0",
+		Version: versionV2,
 		Node:    "v2-node",
 		Address: r.services[1].Address,
 		Scheme:  r.services[1].Scheme,
@@ -532,8 +560,8 @@ func (r *TestSuite) TestMultipleVersions() {
 		versions[s.Version] = true
 	}
 
-	r.Require().True(versions["v1.0.0"], "v1.0.0 should be in the results")
-	r.Require().True(versions["v2.0.0"], "v2.0.0 should be in the results")
+	r.Require().True(versions[versionV1], "v1.0.0 should be in the results")
+	r.Require().True(versions[versionV2], "v2.0.0 should be in the results")
 
 	// Cleanup
 	r.Require().NoError(r.Registries[0].Deregister(r.Ctx, serviceV1))
@@ -545,32 +573,32 @@ func (r *TestSuite) TestMultipleTransports() {
 	// Create multiple nodes with same name but different schemes
 	nodes := []registry.ServiceNode{
 		{
-			Name:    "test-service",
-			Version: "v1.0.0",
+			Name:    svcTestService,
+			Version: versionV1,
 			Node:    "grpc-node",
 			Address: "127.0.0.1:8080",
-			Scheme:  "grpc",
+			Scheme:  schemeGRPC,
 		},
 		{
-			Name:    "test-service",
-			Version: "v1.0.0",
+			Name:    svcTestService,
+			Version: versionV1,
 			Node:    "drpc-node",
 			Address: "127.0.0.1:8081",
-			Scheme:  "drpc",
+			Scheme:  schemeDRPC,
 		},
 		{
-			Name:    "test-service",
-			Version: "v1.0.0",
+			Name:    svcTestService,
+			Version: versionV1,
 			Node:    "http-node",
 			Address: "127.0.0.1:8082",
-			Scheme:  "http",
+			Scheme:  schemeHTTP,
 		},
 		{
-			Name:    "test-service",
-			Version: "v1.0.0",
+			Name:    svcTestService,
+			Version: versionV1,
 			Node:    "https-node",
 			Address: "127.0.0.1:8083",
-			Scheme:  "https",
+			Scheme:  schemeHTTPS,
 		},
 	}
 
@@ -601,31 +629,31 @@ func (r *TestSuite) TestFiltering() {
 	// Create services with different attributes
 	services := []registry.ServiceNode{
 		{
-			Name:      "filter",
-			Version:   "v1.0.0",
+			Name:      svcFilter,
+			Version:   versionV1,
 			Node:      "filter-http-node",
-			Address:   "10.0.1.1:8080",
-			Scheme:    "http",
-			Namespace: "default",
-			Region:    "us-west",
+			Address:   testAddr1,
+			Scheme:    schemeHTTP,
+			Namespace: nsDefault,
+			Region:    regionUSWest,
 		},
 		{
-			Name:      "filter",
-			Version:   "v2.0.0",
+			Name:      svcFilter,
+			Version:   versionV2,
 			Node:      "filter-grpc-node",
-			Address:   "10.0.1.2:8080",
-			Scheme:    "grpc",
-			Namespace: "default",
-			Region:    "us-east",
+			Address:   testAddr2,
+			Scheme:    schemeGRPC,
+			Namespace: nsDefault,
+			Region:    regionUSEast,
 		},
 		{
-			Name:      "filter",
-			Version:   "v1.0.0",
+			Name:      svcFilter,
+			Version:   versionV1,
 			Node:      "filter-https-node",
-			Address:   "10.0.1.3:8080",
-			Scheme:    "https",
-			Namespace: "production",
-			Region:    "eu-west",
+			Address:   testAddr3,
+			Scheme:    schemeHTTPS,
+			Namespace: nsProduction,
+			Region:    regionEUWest,
 		},
 	}
 
@@ -645,41 +673,41 @@ func (r *TestSuite) TestFiltering() {
 
 	// Test filtering by version and other parameters
 	filtered, err := r.Registries[1].GetService(
-		r.Ctx, "default", "us-west", "filter", []string{"http"})
+		r.Ctx, nsDefault, regionUSWest, svcFilter, []string{schemeHTTP})
 	r.Require().NoError(err)
 	r.Require().Len(filtered, 1, "Should find exactly one service with version v1.0.0 in default/us-west")
-	r.Require().Equal("v1.0.0", filtered[0].Version)
-	r.Require().Equal("default", filtered[0].Namespace)
-	r.Require().Equal("us-west", filtered[0].Region)
+	r.Require().Equal(versionV1, filtered[0].Version)
+	r.Require().Equal(nsDefault, filtered[0].Namespace)
+	r.Require().Equal(regionUSWest, filtered[0].Region)
 
 	// Test filtering by namespace
 	filtered, err = r.Registries[1].GetService(
-		r.Ctx, "production", "eu-west", "filter", nil)
+		r.Ctx, nsProduction, regionEUWest, svcFilter, nil)
 	r.Require().NoError(err)
 	r.Require().Len(filtered, 1, "Should find exactly one service in production/eu-west")
-	r.Require().Equal("v1.0.0", filtered[0].Version)
-	r.Require().Equal("production", filtered[0].Namespace)
-	r.Require().Equal("eu-west", filtered[0].Region)
+	r.Require().Equal(versionV1, filtered[0].Version)
+	r.Require().Equal(nsProduction, filtered[0].Namespace)
+	r.Require().Equal(regionEUWest, filtered[0].Region)
 
 	// Test filtering by region
 	filtered, err = r.Registries[1].GetService(
-		r.Ctx, "default", "us-east", "filter", nil)
+		r.Ctx, nsDefault, regionUSEast, svcFilter, nil)
 	r.Require().NoError(err)
 	r.Require().Len(filtered, 1, "Should find exactly one service in default/us-east")
-	r.Require().Equal("v2.0.0", filtered[0].Version)
-	r.Require().Equal("default", filtered[0].Namespace)
-	r.Require().Equal("us-east", filtered[0].Region)
+	r.Require().Equal(versionV2, filtered[0].Version)
+	r.Require().Equal(nsDefault, filtered[0].Namespace)
+	r.Require().Equal(regionUSEast, filtered[0].Region)
 
 	// Test filtering by scheme
 	filtered, err = r.Registries[1].GetService(
-		r.Ctx, "default", "us-west", "filter", []string{"http"})
+		r.Ctx, nsDefault, regionUSWest, svcFilter, []string{schemeHTTP})
 	r.Require().NoError(err)
 	r.Require().Len(filtered, 1, "Should find exactly one service with HTTP scheme")
-	r.Require().Equal("http", filtered[0].Scheme)
+	r.Require().Equal(schemeHTTP, filtered[0].Scheme)
 
 	// Test for no matches with a combination of filters
 	filtered, err = r.Registries[1].GetService(
-		r.Ctx, "production", "us-east", "filter", nil)
+		r.Ctx, nsProduction, regionUSEast, svcFilter, nil)
 	r.Require().ErrorIs(err, registry.ErrNotFound)
 	r.Require().Empty(filtered, "Should find no services in production/us-east")
 }
@@ -688,20 +716,20 @@ func (r *TestSuite) TestFiltering() {
 func (r *TestSuite) TestUnixSocket() {
 	node := registry.ServiceNode{
 		Name:      "unix-socket",
-		Version:   "v1.0.0",
+		Version:   versionV1,
 		Node:      "unix-node",
 		Network:   "unix",
 		Address:   "/tmp/unix-socket",
 		Scheme:    "unix+grpc",
-		Namespace: "default",
-		Region:    "us-east",
+		Namespace: nsDefault,
+		Region:    regionUSEast,
 	}
 
 	r.Require().NoError(r.Registries[0].Register(r.Ctx, node))
 	time.Sleep(r.UpdateTime)
 
 	services, err := r.Registries[1].GetService(
-		r.Ctx, "default", "us-east", "unix-socket", []string{"unix+grpc"})
+		r.Ctx, nsDefault, regionUSEast, "unix-socket", []string{"unix+grpc"})
 
 	r.Require().NoError(err)
 	r.Require().Len(services, 1)
@@ -717,58 +745,58 @@ func (r *TestSuite) TestUnixSocket() {
 func (r *TestSuite) TestSameName() {
 	services := []registry.ServiceNode{
 		{
-			Name:      "filter",
-			Version:   "v1.0.0",
+			Name:      svcFilter,
+			Version:   versionV1,
 			Node:      "filter-http-node",
-			Address:   "10.0.1.1:8080",
-			Scheme:    "http",
-			Namespace: "default",
-			Region:    "us-west",
+			Address:   testAddr1,
+			Scheme:    schemeHTTP,
+			Namespace: nsDefault,
+			Region:    regionUSWest,
 		},
 		{
-			Name:      "filter",
-			Version:   "v2.0.0",
+			Name:      svcFilter,
+			Version:   versionV2,
 			Node:      "filter-grpc-node",
-			Address:   "10.0.1.2:8080",
-			Scheme:    "grpc",
-			Namespace: "default",
-			Region:    "us-east",
+			Address:   testAddr2,
+			Scheme:    schemeGRPC,
+			Namespace: nsDefault,
+			Region:    regionUSEast,
 		},
 		{
-			Name:      "filter",
-			Version:   "v1.0.0",
+			Name:      svcFilter,
+			Version:   versionV1,
 			Node:      "filter-https-node",
-			Address:   "10.0.1.3:8080",
-			Scheme:    "https",
-			Namespace: "production",
-			Region:    "eu-west",
+			Address:   testAddr3,
+			Scheme:    schemeHTTPS,
+			Namespace: nsProduction,
+			Region:    regionEUWest,
 		},
 		{
-			Name:      "filter",
-			Version:   "v1.0.0",
+			Name:      svcFilter,
+			Version:   versionV1,
 			Node:      "filter2-http-node",
 			Address:   "10.0.1.4:8080",
-			Scheme:    "http",
-			Namespace: "default",
-			Region:    "us-west",
+			Scheme:    schemeHTTP,
+			Namespace: nsDefault,
+			Region:    regionUSWest,
 		},
 		{
-			Name:      "filter",
-			Version:   "v2.0.0",
+			Name:      svcFilter,
+			Version:   versionV2,
 			Node:      "filter2-grpc-node",
 			Address:   "10.0.1.5:8080",
-			Scheme:    "grpc",
-			Namespace: "default",
-			Region:    "us-east",
+			Scheme:    schemeGRPC,
+			Namespace: nsDefault,
+			Region:    regionUSEast,
 		},
 		{
-			Name:      "filter",
-			Version:   "v1.0.0",
+			Name:      svcFilter,
+			Version:   versionV1,
 			Node:      "filter2-https-node",
 			Address:   "10.0.1.6:8080",
-			Scheme:    "https",
-			Namespace: "production",
-			Region:    "eu-west",
+			Scheme:    schemeHTTPS,
+			Namespace: nsProduction,
+			Region:    regionEUWest,
 		},
 	}
 
@@ -788,41 +816,41 @@ func (r *TestSuite) TestSameName() {
 
 	// Test filtering by version and other parameters
 	filtered, err := r.Registries[1].GetService(
-		r.Ctx, "default", "us-west", "filter", []string{"http"})
+		r.Ctx, nsDefault, regionUSWest, svcFilter, []string{schemeHTTP})
 	r.Require().NoError(err)
 	r.Require().Len(filtered, 2, "Should find exactly two services with version v1.0.0 in default/us-west")
-	r.Require().Equal("v1.0.0", filtered[0].Version)
-	r.Require().Equal("default", filtered[0].Namespace)
-	r.Require().Equal("us-west", filtered[0].Region)
+	r.Require().Equal(versionV1, filtered[0].Version)
+	r.Require().Equal(nsDefault, filtered[0].Namespace)
+	r.Require().Equal(regionUSWest, filtered[0].Region)
 
 	// Test filtering by namespace
 	filtered, err = r.Registries[1].GetService(
-		r.Ctx, "production", "eu-west", "filter", nil)
+		r.Ctx, nsProduction, regionEUWest, svcFilter, nil)
 	r.Require().NoError(err)
 	r.Require().Len(filtered, 2, "Should find exactly two services in production/eu-west")
-	r.Require().Equal("v1.0.0", filtered[0].Version)
-	r.Require().Equal("production", filtered[0].Namespace)
-	r.Require().Equal("eu-west", filtered[0].Region)
+	r.Require().Equal(versionV1, filtered[0].Version)
+	r.Require().Equal(nsProduction, filtered[0].Namespace)
+	r.Require().Equal(regionEUWest, filtered[0].Region)
 
 	// Test filtering by region
 	filtered, err = r.Registries[1].GetService(
-		r.Ctx, "default", "us-east", "filter", nil)
+		r.Ctx, nsDefault, regionUSEast, svcFilter, nil)
 	r.Require().NoError(err)
 	r.Require().Len(filtered, 2, "Should find exactly two services in default/us-east")
-	r.Require().Equal("v2.0.0", filtered[0].Version)
-	r.Require().Equal("default", filtered[0].Namespace)
-	r.Require().Equal("us-east", filtered[0].Region)
+	r.Require().Equal(versionV2, filtered[0].Version)
+	r.Require().Equal(nsDefault, filtered[0].Namespace)
+	r.Require().Equal(regionUSEast, filtered[0].Region)
 
 	// Test filtering by scheme
 	filtered, err = r.Registries[1].GetService(
-		r.Ctx, "default", "us-west", "filter", []string{"http"})
+		r.Ctx, nsDefault, regionUSWest, svcFilter, []string{schemeHTTP})
 	r.Require().NoError(err)
 	r.Require().Len(filtered, 2, "Should find exactly two services with HTTP scheme")
-	r.Require().Equal("http", filtered[0].Scheme)
+	r.Require().Equal(schemeHTTP, filtered[0].Scheme)
 
 	// Test for no matches with a combination of filters
 	filtered, err = r.Registries[1].GetService(
-		r.Ctx, "production", "us-east", "filter", nil)
+		r.Ctx, nsProduction, regionUSEast, svcFilter, nil)
 	r.Require().ErrorIs(err, registry.ErrNotFound)
 	r.Require().Empty(filtered, "Should find no services in production/us-east")
 }
@@ -901,7 +929,7 @@ func (r *TestSuite) BenchmarkRegisterDeregister(b *testing.B) {
 	// Create a service just for this benchmark
 	service := registry.ServiceNode{
 		Name:    "orb.test.benchmark.regdereg",
-		Version: "v1.0.0",
+		Version: versionV1,
 		Node:    "benchmark-node",
 		Address: r.services[0].Address,
 		Scheme:  r.services[0].Scheme,

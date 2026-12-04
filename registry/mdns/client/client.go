@@ -76,7 +76,8 @@ func Query(params *QueryParam, logger log.Logger) error {
 
 	// Set the multicast interface
 	if params.Interface != nil {
-		if err = client.setInterface(params.Interface, false); err != nil {
+		err = client.setInterface(params.Interface, false)
+		if err != nil {
 			return err
 		}
 	}
@@ -154,7 +155,8 @@ func Listen(ctx context.Context, logger log.Logger, entries chan<- *ServiceEntry
 				m.SetQuestion(e.Name, dns.TypePTR)
 				m.RecursionDesired = false
 
-				if err := client.sendQuery(m); err != nil {
+				err := client.sendQuery(m)
+				if err != nil {
 					log.Error("[mdns] failed to query instance %s: %v", err, e.Name)
 				}
 			}
@@ -221,14 +223,16 @@ func newClient(logger log.Logger) (*client, error) { //nolint:funlen,gocyclo
 		mconn6 = &net.UDPConn{}
 	}
 
-	p1 := ipv4.NewPacketConn(mconn4)
-	p2 := ipv6.NewPacketConn(mconn6)
+	pconn4 := ipv4.NewPacketConn(mconn4)
+	pconn6 := ipv6.NewPacketConn(mconn6)
 
-	if err := p1.SetMulticastLoopback(true); err != nil {
+	err := pconn4.SetMulticastLoopback(true)
+	if err != nil {
 		return nil, err
 	}
 
-	if err := p2.SetMulticastLoopback(true); err != nil {
+	err = pconn6.SetMulticastLoopback(true)
+	if err != nil {
 		return nil, err
 	}
 
@@ -242,12 +246,16 @@ func newClient(logger log.Logger) (*client, error) { //nolint:funlen,gocyclo
 
 	for _, iface := range ifaces {
 		i := iface
-		if err := p1.JoinGroup(&i, &net.UDPAddr{IP: server.MDNSGroupIPv4}); err != nil {
+
+		err = pconn4.JoinGroup(&i, &net.UDPAddr{IP: server.MDNSGroupIPv4})
+		if err != nil {
 			continue
 		}
 
 		i = iface
-		if err := p2.JoinGroup(&i, &net.UDPAddr{IP: server.MDNSGroupIPv6}); err != nil {
+
+		err = pconn6.JoinGroup(&i, &net.UDPAddr{IP: server.MDNSGroupIPv6})
+		if err != nil {
 			continue
 		}
 
@@ -287,25 +295,29 @@ func (c *client) Close() error {
 	var gerr error
 
 	if c.ipv4UnicastConn != nil {
-		if err := c.ipv4UnicastConn.Close(); err != nil {
+		err := c.ipv4UnicastConn.Close()
+		if err != nil {
 			gerr = fmt.Errorf("close ipv4 unicast connection: %w", err)
 		}
 	}
 
 	if c.ipv6UnicastConn != nil {
-		if err := c.ipv6UnicastConn.Close(); err != nil {
+		err := c.ipv6UnicastConn.Close()
+		if err != nil {
 			gerr = fmt.Errorf("close ipv6 unicast connection: %w", err)
 		}
 	}
 
 	if c.ipv4MulticastConn != nil {
-		if err := c.ipv4MulticastConn.Close(); err != nil {
+		err := c.ipv4MulticastConn.Close()
+		if err != nil {
 			gerr = fmt.Errorf("close ipv4 multicast connection: %w", err)
 		}
 	}
 
 	if c.ipv6MulticastConn != nil {
-		if err := c.ipv6MulticastConn.Close(); err != nil {
+		err := c.ipv6MulticastConn.Close()
+		if err != nil {
 			gerr = fmt.Errorf("close ipv6 multicast connection: %w", err)
 		}
 	}
@@ -316,32 +328,42 @@ func (c *client) Close() error {
 // setInterface is used to set the query interface, uses system
 // default if not provided.
 func (c *client) setInterface(iface *net.Interface, loopback bool) error {
-	p := ipv4.NewPacketConn(c.ipv4UnicastConn)
-	if err := p.JoinGroup(iface, &net.UDPAddr{IP: server.MDNSGroupIPv4}); err != nil {
+	pconn4 := ipv4.NewPacketConn(c.ipv4UnicastConn)
+
+	err := pconn4.JoinGroup(iface, &net.UDPAddr{IP: server.MDNSGroupIPv4})
+	if err != nil {
 		return err
 	}
 
-	p2 := ipv6.NewPacketConn(c.ipv6UnicastConn)
-	if err := p2.JoinGroup(iface, &net.UDPAddr{IP: server.MDNSGroupIPv6}); err != nil {
+	pconn6 := ipv6.NewPacketConn(c.ipv6UnicastConn)
+
+	err = pconn6.JoinGroup(iface, &net.UDPAddr{IP: server.MDNSGroupIPv6})
+	if err != nil {
 		return err
 	}
 
-	p = ipv4.NewPacketConn(c.ipv4MulticastConn)
-	if err := p.JoinGroup(iface, &net.UDPAddr{IP: server.MDNSGroupIPv4}); err != nil {
+	pconn4 = ipv4.NewPacketConn(c.ipv4MulticastConn)
+
+	err = pconn4.JoinGroup(iface, &net.UDPAddr{IP: server.MDNSGroupIPv4})
+	if err != nil {
 		return err
 	}
 
-	p2 = ipv6.NewPacketConn(c.ipv6MulticastConn)
-	if err := p2.JoinGroup(iface, &net.UDPAddr{IP: server.MDNSGroupIPv6}); err != nil {
+	pconn6 = ipv6.NewPacketConn(c.ipv6MulticastConn)
+
+	err = pconn6.JoinGroup(iface, &net.UDPAddr{IP: server.MDNSGroupIPv6})
+	if err != nil {
 		return err
 	}
 
 	if loopback {
-		if err := p.SetMulticastLoopback(true); err != nil {
+		err = pconn4.SetMulticastLoopback(true)
+		if err != nil {
 			return err
 		}
 
-		if err := p2.SetMulticastLoopback(true); err != nil {
+		err = pconn6.SetMulticastLoopback(true)
+		if err != nil {
 			return err
 		}
 	}
@@ -380,7 +402,8 @@ func (c *client) query(params *QueryParam) error {
 
 	msg.RecursionDesired = false
 
-	if err := c.sendQuery(msg); err != nil {
+	err := c.sendQuery(msg)
+	if err != nil {
 		return err
 	}
 
@@ -419,7 +442,8 @@ func (c *client) query(params *QueryParam) error {
 				m.SetQuestion(inp.Name, inp.Type)
 				m.RecursionDesired = false
 
-				if err := c.sendQuery(m); err != nil {
+				err := c.sendQuery(m)
+				if err != nil {
 					c.logger.Error("failed to query instance", "err", err, "name", inp.Name)
 				}
 			}
@@ -437,13 +461,15 @@ func (c *client) sendQuery(q *dns.Msg) error {
 	}
 
 	if c.ipv4UnicastConn != nil {
-		if _, err := c.ipv4UnicastConn.WriteToUDP(buf, server.IPv4Addr); err != nil {
+		_, err = c.ipv4UnicastConn.WriteToUDP(buf, server.IPv4Addr)
+		if err != nil {
 			return err
 		}
 	}
 
 	if c.ipv6UnicastConn != nil {
-		if _, err := c.ipv6UnicastConn.WriteToUDP(buf, server.IPv6Addr); err != nil {
+		_, err = c.ipv6UnicastConn.WriteToUDP(buf, server.IPv6Addr)
+		if err != nil {
 			return err
 		}
 	}
@@ -474,9 +500,12 @@ func (c *client) recv(l *net.UDPConn, msgCh chan *dns.Msg) {
 		}
 
 		msg := new(dns.Msg)
-		if err := msg.Unpack(buf[:n]); err != nil {
+
+		err = msg.Unpack(buf[:n])
+		if err != nil {
 			continue
 		}
+
 		select {
 		case msgCh <- msg:
 		case <-c.closedCh:

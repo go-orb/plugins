@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 
 	"github.com/go-orb/go-orb/codecs"
@@ -149,7 +150,8 @@ func (n *NatsJS) Publish(ctx context.Context, topic string, msg any, opts ...eve
 	}
 
 	// publish asynchronously by default
-	if _, err := n.js.PublishAsync(event.Topic, bytes); err != nil {
+	_, err = n.js.PublishAsync(event.Topic, bytes)
+	if err != nil {
 		return orberrors.ErrInternalServerError.Wrap(fmt.Errorf("publishing message to topic: %w", err))
 	}
 
@@ -178,7 +180,9 @@ func (n *NatsJS) Consume(topic string, opts ...event.ConsumeOption) (<-chan even
 
 		// decode the message
 		var evt event.Event
-		if err := n.publishCodec.Unmarshal(msg.Data, &evt); err != nil {
+
+		err := n.publishCodec.Unmarshal(msg.Data, &evt)
+		if err != nil {
 			n.logger.Error("decoding message", "error", err)
 			// not acknowledging the message is the way to indicate an error occurred
 			return
@@ -204,7 +208,8 @@ func (n *NatsJS) Consume(topic string, opts ...event.ConsumeOption) (<-chan even
 			return
 		}
 
-		if err := msg.Ack(nats.Context(ctx)); err != nil {
+		err = msg.Ack(nats.Context(ctx))
+		if err != nil {
 			n.logger.Error("acknowledging message", "error", err)
 		}
 	}
@@ -337,6 +342,7 @@ func (n *NatsJS) Request(
 
 	pbReq := &pb.Request{}
 	defer n.reqPool.Put(pbReq)
+
 	pbReq.Reset()
 
 	pbReq.Data = req.Data
@@ -364,6 +370,7 @@ func (n *NatsJS) Request(
 
 	reply := n.replyPool.Get()
 	defer n.replyPool.Put(reply)
+
 	reply.Reset()
 
 	err = n.requestCodec.Unmarshal(msg.Data, reply)
@@ -373,9 +380,7 @@ func (n *NatsJS) Request(
 	}
 
 	// Handle metadata from the server to the client.
-	for k, v := range reply.GetMetadata() {
-		options.Metadata[k] = v
-	}
+	maps.Copy(options.Metadata, reply.GetMetadata())
 
 	if reply.GetCode() != http.StatusOK {
 		return nil, orberrors.New(int(reply.GetCode()), reply.GetMessage())
@@ -386,7 +391,7 @@ func (n *NatsJS) Request(
 
 // HandleRequest subscribes to the given topic and handles the requests.
 //
-//nolint:funlen,gocognit
+//nolint:funlen
 func (n *NatsJS) HandleRequest(
 	ctx context.Context,
 	topic string,
@@ -402,6 +407,7 @@ func (n *NatsJS) HandleRequest(
 		replyFunc := func(ctx context.Context, result []byte, inErr error) {
 			reply := n.replyPool.Get()
 			defer n.replyPool.Put(reply)
+
 			reply.Reset()
 
 			// Handle metadata coming from the handler/server to the client.
@@ -427,7 +433,8 @@ func (n *NatsJS) HandleRequest(
 				return
 			}
 
-			if err = msg.Respond(b); err != nil {
+			err = msg.Respond(b)
+			if err != nil {
 				n.logger.Error("failed to send reply, error was", "err", err)
 				return
 			}
@@ -446,15 +453,14 @@ func (n *NatsJS) HandleRequest(
 
 		// Handle metadata coming from the client to the server/handler.
 		ctx, md := metadata.WithIncoming(ctx)
-		for k, v := range req.GetMetadata() {
-			md[k] = v
-		}
+		maps.Copy(md, req.GetMetadata())
 
 		// Prepare the context for outgoing (to the client) metadata.
 		ctx, _ = metadata.WithOutgoing(ctx)
 
 		evReq := n.evReqPool.Get()
 		defer n.evReqPool.Put(evReq)
+
 		evReq.ContentType = req.GetContentType()
 		evReq.Data = req.GetData()
 		evReq.SetReplyFunc(replyFunc)
@@ -492,7 +498,8 @@ func (n *NatsJS) HandleRequest(
 	}
 
 	// Unsubscribe after the loop has been canceled.
-	if err := sub.Unsubscribe(); err != nil {
+	err = sub.Unsubscribe()
+	if err != nil {
 		n.logger.Error("while unsubscribing", "error", err)
 	}
 }
@@ -566,7 +573,8 @@ func Provide(
 		return event.Type{}, fmt.Errorf("create nats registry config: %w", err)
 	}
 
-	if err := config.Parse(nil, "", configData, &cfg); err != nil && !errors.Is(err, config.ErrNoSuchKey) {
+	err = config.Parse(nil, "", configData, &cfg)
+	if err != nil && !errors.Is(err, config.ErrNoSuchKey) {
 		return event.Type{}, fmt.Errorf("parse config: %w", err)
 	}
 

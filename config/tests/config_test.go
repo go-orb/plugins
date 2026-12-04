@@ -10,27 +10,27 @@ import (
 func TestHasKey(t *testing.T) {
 	datas := []map[string]any{
 		{
-			"com": map[string]any{
-				"test": map[string]any{
+			testKeyCom: map[string]any{
+				testKeyTest: map[string]any{
 					"registry": map[string]any{
-						"plugin": "mdns",
+						testKeyPlugin: "mdns",
 					},
 				},
 			},
 		},
 		{
-			"com": map[string]any{
-				"test": map[string]any{
-					"client": map[string]any{
-						"plugin": "orb",
+			testKeyCom: map[string]any{
+				testKeyTest: map[string]any{
+					testKeyClient: map[string]any{
+						testKeyPlugin: "orb",
 						"middlewares": []map[string]any{
 							{
-								"name":   "m1",
-								"plugin": "log",
+								testKeyName:   "m1",
+								testKeyPlugin: "log",
 							},
 							{
-								"name":   "m2",
-								"plugin": "trace",
+								testKeyName:   "m2",
+								testKeyPlugin: "trace",
 							},
 						},
 					},
@@ -44,11 +44,11 @@ func TestHasKey(t *testing.T) {
 		require.NoError(t, config.Merge(&data, d))
 	}
 
-	require.True(t, config.HasKey[[]map[string]any]([]string{"com", "test", "client"}, "middlewares", data),
+	require.True(t, config.HasKey[[]map[string]any]([]string{testKeyCom, testKeyTest, testKeyClient}, "middlewares", data),
 		"Should have key com.test.client.middlewares",
 	)
 	require.False(t, config.HasKey[[]map[string]any](
-		[]string{"com", "test", "client"}, "middlewares2", data),
+		[]string{testKeyCom, testKeyTest, testKeyClient}, "middlewares2", data),
 		"Should not have com.test.client.middlewares2",
 	)
 }

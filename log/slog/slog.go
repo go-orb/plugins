@@ -137,7 +137,8 @@ func (p *Provider) Key() string {
 func Factory(sections []string, configs map[string]any, opts ...log.Option) (log.ProviderType, error) {
 	cfg := NewConfig(opts...)
 
-	if err := config.Parse(sections, "logger", configs, &cfg); err != nil && !errors.Is(err, config.ErrNoSuchKey) {
+	err := config.Parse(sections, "logger", configs, &cfg)
+	if err != nil && !errors.Is(err, config.ErrNoSuchKey) {
 		return log.ProviderType{}, err
 	}
 

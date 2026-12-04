@@ -101,7 +101,8 @@ func (t *Transport) Request(ctx context.Context, infos client.RequestInfos, req 
 		buff = t.bufPool.Get().(*bytes.Buffer) //nolint:errcheck
 		releaseBuff = true
 
-		if err := codec.NewEncoder(buff).Encode(reqTyped); err != nil {
+		err = codec.NewEncoder(buff).Encode(reqTyped)
+		if err != nil {
 			return orberrors.ErrBadRequest.Wrap(err)
 		}
 	}
@@ -176,7 +177,8 @@ func (t *Transport) Request(ctx context.Context, infos client.RequestInfos, req 
 	}
 
 	// Close the request body.
-	if err := resp.Body.Close(); err != nil {
+	err = resp.Body.Close()
+	if err != nil {
 		return orberrors.From(err)
 	}
 
@@ -278,6 +280,7 @@ func NewHTTPTransport(network string) func(logger log.Logger, cfg *orb.Config) (
 						dialer := net.Dialer{
 							Timeout: time.Duration(cfg.DialTimeout),
 						}
+
 						return dialer.DialContext(ctx, network, addr)
 					},
 				},
@@ -347,11 +350,11 @@ func NewHTTPSTransport(logger log.Logger, cfg *orb.Config) (orb.TransportType, e
 				ExpectContinueTimeout: 1 * time.Second,
 				ForceAttemptHTTP2:     false,
 				DisableKeepAlives:     false,
-				Dial: (&net.Dialer{
-					Timeout:   time.Duration(cfg.DialTimeout),
-					KeepAlive: 15 * time.Second,
-					DualStack: false,
-				}).Dial,
+				DialContext: (&net.Dialer{
+					Timeout:       time.Duration(cfg.DialTimeout),
+					KeepAlive:     15 * time.Second,
+					FallbackDelay: -1,
+				}).DialContext,
 				TLSHandshakeTimeout: time.Duration(cfg.DialTimeout),
 				TLSClientConfig:     tlsConfig,
 			},

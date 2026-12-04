@@ -22,10 +22,8 @@ func OnTimeoutError(ctx context.Context, err error, options *client.CallOptions)
 		return false, nil
 	}
 
-	var orbe *orberrors.Error
-
 	err = orberrors.From(err)
-	if errors.As(err, &orbe) {
+	if orbe, ok := errors.AsType[*orberrors.Error](err); ok {
 		switch orbe.Code {
 		// Retry on timeout, not on 500 internal server error, as that is a business
 		// logic error that should be handled by the user.
@@ -57,10 +55,8 @@ func OnConnectionError(ctx context.Context, err error, options *client.CallOptio
 		return false, nil
 	}
 
-	var orbe *orberrors.Error
-
 	err = orberrors.From(err)
-	if errors.As(err, &orbe) {
+	if orbe, ok := errors.AsType[*orberrors.Error](err); ok {
 		switch orbe.Code {
 		case http.StatusGatewayTimeout:
 			fallthrough

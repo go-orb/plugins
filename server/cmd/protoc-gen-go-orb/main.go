@@ -25,7 +25,7 @@ import (
 //
 //nolint:gochecknoglobals
 var (
-	// That version will be shown in each _orb.pb.go.
+	// Version will be shown in each _orb.pb.go.
 	Version              = "0.0.1"
 	requireUnimplemented *bool
 	useGenericStreams    *bool
@@ -34,6 +34,7 @@ var (
 
 func main() {
 	showVersion := flag.Bool("version", false, "print the version and exit")
+
 	flag.Parse()
 
 	if *showVersion {
@@ -44,6 +45,7 @@ func main() {
 	var drpcConf orbdrpc.Config
 
 	var flags flag.FlagSet
+
 	requireUnimplemented = flags.Bool("require_unimplemented_servers", false, "set to false to match legacy behavior (gRPC)")
 	//nolint:lll
 	useGenericStreams = flags.Bool(
@@ -70,18 +72,19 @@ func main() {
 			sSplit[i] = strings.Trim(strings.ToLower(sSplit[i]), " ")
 		}
 
-		for _, f := range gen.Files {
-			if !f.Generate {
+		for _, file := range gen.Files {
+			if !file.Generate {
 				continue
 			}
 
 			// protoc-gen-go
-			gengo.GenerateFile(gen, f)
+			gengo.GenerateFile(gen, file)
 
 			// dRPC
 			if slices.Contains(sSplit, "drpc") {
 				orbdrpc.Version = Version
-				orbdrpc.GenerateFile(gen, f, drpcConf)
+
+				orbdrpc.GenerateFile(gen, file, drpcConf)
 			}
 
 			// gRPC
@@ -89,13 +92,15 @@ func main() {
 				orbgrpc.Version = Version
 				orbgrpc.RequireUnimplemented = requireUnimplemented
 				orbgrpc.UseGenericStreams = useGenericStreams
-				orbgrpc.GenerateFile(gen, f)
+
+				orbgrpc.GenerateFile(gen, file)
 			}
 
 			// ORB
 			orb.Version = Version
 			orb.Servers = sSplit
-			orb.GenerateFile(gen, f)
+
+			orb.GenerateFile(gen, file)
 		}
 
 		return nil

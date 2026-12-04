@@ -10,6 +10,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const (
+	testKeyCom     = "com"
+	testKeyExample = "example"
+	testKeyService = "service"
+	testKeyAddress = "address"
+	testKeyOne     = "one"
+	testKeyTwo     = "two"
+	testKeyThree   = "three"
+)
+
 type sliceTest[T cmp.Ordered] struct {
 	Array    []T
 	Query    []T
@@ -44,21 +54,21 @@ var (
 		},
 		{
 			Input: map[string]any{
-				"com": map[string]any{
-					"example": map[string]any{
-						"service": map[string]any{
-							"address": ":5050",
+				testKeyCom: map[string]any{
+					testKeyExample: map[string]any{
+						testKeyService: map[string]any{
+							testKeyAddress: ":5050",
 						},
 					},
 				},
 			},
-			Path:  []string{"com", "example", "service", "address"},
+			Path:  []string{testKeyCom, testKeyExample, testKeyService, testKeyAddress},
 			Value: ":8080",
 			Expected: map[string]any{
-				"com": map[string]any{
-					"example": map[string]any{
-						"service": map[string]any{
-							"address": ":8080",
+				testKeyCom: map[string]any{
+					testKeyExample: map[string]any{
+						testKeyService: map[string]any{
+							testKeyAddress: ":8080",
 						},
 					},
 				},
@@ -68,8 +78,8 @@ var (
 
 	sliceTests = []sliceTest[string]{
 		{
-			Array:    []string{"one", "two", "three", "1", "2", "3"},
-			Query:    []string{"one", "five", "1"},
+			Array:    []string{testKeyOne, testKeyTwo, testKeyThree, "1", "2", "3"},
+			Query:    []string{testKeyOne, "five", "1"},
 			Expected: []bool{true, false, true},
 		},
 	}
@@ -77,9 +87,9 @@ var (
 	mapTests = []lookupTest{
 		{
 			Map: map[string]any{
-				"one": map[string]any{
-					"two": map[string]any{
-						"three": map[string]any{
+				testKeyOne: map[string]any{
+					testKeyTwo: map[string]any{
+						testKeyThree: map[string]any{
 							"int":    1,
 							"string": "myfield",
 						},
@@ -90,10 +100,10 @@ var (
 				},
 			},
 			Query: [][]string{
-				{"one", "two", "three", "int"},
-				{"one", "two", "three", "string"},
-				{"one", "two", "twoA"},
-				{"one", "two", "twoB"},
+				{testKeyOne, testKeyTwo, testKeyThree, "int"},
+				{testKeyOne, testKeyTwo, testKeyThree, "string"},
+				{testKeyOne, testKeyTwo, "twoA"},
+				{testKeyOne, testKeyTwo, "twoB"},
 			},
 			Expected: []any{
 				1,
@@ -144,17 +154,17 @@ func TestSetValue(t *testing.T) {
 
 func TestGet(t *testing.T) {
 	a := map[string]any{
-		"one": 5,
-		"two": 5,
+		testKeyOne: 5,
+		testKeyTwo: 5,
 	}
 
-	val, ok := slicemap.Get[int](a, "one")
+	val, ok := slicemap.Get[int](a, testKeyOne)
 	assert.True(t, ok)
 	assert.Equal(t, 5, val)
 
-	_, ok = slicemap.Get[string](a, "two")
+	_, ok = slicemap.Get[string](a, testKeyTwo)
 	assert.False(t, ok)
 
-	_, ok = slicemap.Get[string](a, "three")
+	_, ok = slicemap.Get[string](a, testKeyThree)
 	assert.False(t, ok)
 }

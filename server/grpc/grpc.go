@@ -68,7 +68,8 @@ func Provide(
 ) (server.Entrypoint, error) {
 	cfg := NewConfig(opts...)
 
-	if err := config.Parse(nil, "", configData, cfg); err != nil && !errors.Is(err, config.ErrNoSuchKey) {
+	err := config.Parse(nil, "", configData, cfg)
+	if err != nil && !errors.Is(err, config.ErrNoSuchKey) {
 		return nil, err
 	}
 
@@ -104,28 +105,6 @@ func New(
 	return &srv, nil
 }
 
-func (s *Server) setupgRPCServer() {
-	grpcOpts := []grpc.ServerOption{
-		grpc.UnaryInterceptor(s.unaryServerInterceptor()),
-		grpc.StreamInterceptor(s.streamServerInterceptor()),
-	}
-
-	if len(s.config.GRPCOptions) > 0 {
-		grpcOpts = append(grpcOpts, s.config.GRPCOptions...)
-	}
-
-	s.server = grpc.NewServer(grpcOpts...)
-
-	if s.config.HealthService {
-		s.health = health.NewServer()
-		grpc_health_v1.RegisterHealthServer(s.server, s.health)
-	}
-
-	if s.config.Reflection {
-		reflection.Register(s.server)
-	}
-}
-
 // Start start the gRPC server.
 func (s *Server) Start(ctx context.Context) error {
 	if s.started {
@@ -147,7 +126,8 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 
 	if s.lis == nil {
-		if err := s.listen(); err != nil {
+		err := s.listen(ctx)
+		if err != nil {
 			return fmt.Errorf("create listener (%s): %w", s.config.Address, err)
 		}
 	}
@@ -157,7 +137,8 @@ func (s *Server) Start(ctx context.Context) error {
 	s.logger.Info("gRPC server listening")
 
 	go func() {
-		if err := s.server.Serve(s.lis); err != nil {
+		err := s.server.Serve(s.lis)
+		if err != nil {
 			// TODO(davincible): propagate error here
 			s.logger.Error("failed to start gRPC server", "err", err)
 		}
@@ -168,7 +149,8 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 
 	// Register with registry.
-	if err := s.registryRegister(ctx); err != nil {
+	err := s.registryRegister(ctx)
+	if err != nil {
 		return err
 	}
 
@@ -185,7 +167,8 @@ func (s *Server) Stop(ctx context.Context) error {
 
 	s.logger.Info("gRPC server shutting down", "address", s.lis.Addr().String())
 
-	if err := s.registryDeregister(ctx); err != nil {
+	err := s.registryDeregister(ctx)
+	if err != nil {
 		return err
 	}
 
@@ -275,18 +258,41 @@ func (s *Server) Type() string {
 	return server.EntrypointType
 }
 
+func (s *Server) setupgRPCServer() {
+	grpcOpts := []grpc.ServerOption{
+		grpc.UnaryInterceptor(s.unaryServerInterceptor()),
+		grpc.StreamInterceptor(s.streamServerInterceptor()),
+	}
+
+	if len(s.config.GRPCOptions) > 0 {
+		grpcOpts = append(grpcOpts, s.config.GRPCOptions...)
+	}
+
+	s.server = grpc.NewServer(grpcOpts...)
+
+	if s.config.HealthService {
+		s.health = health.NewServer()
+		grpc_health_v1.RegisterHealthServer(s.server, s.health)
+	}
+
+	if s.config.Reflection {
+		reflection.Register(s.server)
+	}
+}
+
 // listen creates a listener.
-func (s *Server) listen() error {
+func (s *Server) listen(ctx context.Context) error {
 	if s.lis != nil {
 		return nil
 	}
 
 	if s.config.Network == "unix" {
-		if err := os.MkdirAll(filepath.Dir(s.config.Address), 0o700); err != nil {
+		err := os.MkdirAll(filepath.Dir(s.config.Address), 0o700)
+		if err != nil {
 			return fmt.Errorf("while creating the directory for %s: %w", s.config.Address, err)
 		}
 
-		lis, err := net.Listen(s.config.Network, s.config.Address)
+		lis, err := (&net.ListenConfig{}).Listen(ctx, s.config.Network, s.config.Address)
 		if err != nil {
 			return err
 		}

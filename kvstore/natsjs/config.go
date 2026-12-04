@@ -273,11 +273,13 @@ type Config struct {
 	// BucketPerTable configures whether a separate bucket is created for each table.
 	// If false, all tables are stored in the same bucket.
 	// Default: true
+	//
 	// Deprecated: Disable this only if you need backwards compatibility.
 	BucketPerTable bool `json:"bucketPerTable,omitempty" yaml:"bucketPerTable,omitempty"`
 
 	// JSONKeyValues configures whether the key values are encoded again as JSON.
 	// Default: false
+	//
 	// Deprecated: Enable this only if you need backwards compatibility.
 	JSONKeyValues bool `json:"jsonKeyValues,omitempty" yaml:"jsonKeyValues,omitempty"`
 }
@@ -327,7 +329,7 @@ func WithURL(url string) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.URL = url
+			cfg.URL = url
 		}
 	}
 }
@@ -337,7 +339,7 @@ func WithServers(servers []string) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.Servers = servers
+			cfg.Servers = servers
 		}
 	}
 }
@@ -347,7 +349,7 @@ func WithNoRandomize(noRandomize bool) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.NoRandomize = noRandomize
+			cfg.NoRandomize = noRandomize
 		}
 	}
 }
@@ -357,7 +359,7 @@ func WithAllowReconnect(allowReconnect bool) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.AllowReconnect = allowReconnect
+			cfg.AllowReconnect = allowReconnect
 		}
 	}
 }
@@ -367,7 +369,7 @@ func WithMaxReconnect(maxReconnect int) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.MaxReconnect = maxReconnect
+			cfg.MaxReconnect = maxReconnect
 		}
 	}
 }
@@ -377,7 +379,7 @@ func WithReconnectWait(reconnectWait time.Duration) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.ReconnectWait = config.Duration(reconnectWait)
+			cfg.ReconnectWait = config.Duration(reconnectWait)
 		}
 	}
 }
@@ -387,7 +389,7 @@ func WithReconnectJitter(reconnectJitter time.Duration) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.ReconnectJitter = config.Duration(reconnectJitter)
+			cfg.ReconnectJitter = config.Duration(reconnectJitter)
 		}
 	}
 }
@@ -397,7 +399,7 @@ func WithReconnectJitterTLS(reconnectJitterTLS time.Duration) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.ReconnectJitterTLS = config.Duration(reconnectJitterTLS)
+			cfg.ReconnectJitterTLS = config.Duration(reconnectJitterTLS)
 		}
 	}
 }
@@ -407,7 +409,7 @@ func WithTimeout(timeout time.Duration) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.Timeout = config.Duration(timeout)
+			cfg.Timeout = config.Duration(timeout)
 		}
 	}
 }
@@ -417,7 +419,7 @@ func WithDrainTimeout(drainTimeout time.Duration) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.DrainTimeout = config.Duration(drainTimeout)
+			cfg.DrainTimeout = config.Duration(drainTimeout)
 		}
 	}
 }
@@ -427,7 +429,7 @@ func WithFlusherTimeout(flusherTimeout time.Duration) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.FlusherTimeout = config.Duration(flusherTimeout)
+			cfg.FlusherTimeout = config.Duration(flusherTimeout)
 		}
 	}
 }
@@ -437,7 +439,7 @@ func WithPingInterval(pingInterval time.Duration) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.PingInterval = config.Duration(pingInterval)
+			cfg.PingInterval = config.Duration(pingInterval)
 		}
 	}
 }
@@ -447,7 +449,7 @@ func WithMaxPingsOut(maxPingsOut int) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.MaxPingsOut = maxPingsOut
+			cfg.MaxPingsOut = maxPingsOut
 		}
 	}
 }
@@ -457,7 +459,7 @@ func WithReconnectBufSize(reconnectBufSize int) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.ReconnectBufSize = reconnectBufSize
+			cfg.ReconnectBufSize = reconnectBufSize
 		}
 	}
 }
@@ -467,7 +469,7 @@ func WithSubChanLen(subChanLen int) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.SubChanLen = subChanLen
+			cfg.SubChanLen = subChanLen
 		}
 	}
 }
@@ -477,7 +479,7 @@ func WithNkey(nkey string) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.Nkey = nkey
+			cfg.Nkey = nkey
 		}
 	}
 }
@@ -487,7 +489,7 @@ func WithUser(user string) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.User = user
+			cfg.User = user
 		}
 	}
 }
@@ -497,7 +499,7 @@ func WithPassword(password string) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.Password = password
+			cfg.Password = password
 		}
 	}
 }
@@ -507,7 +509,7 @@ func WithToken(token string) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.Token = token
+			cfg.Token = token
 		}
 	}
 }
@@ -517,7 +519,7 @@ func WithUseOldRequestStyle(useOldRequestStyle bool) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.UseOldRequestStyle = useOldRequestStyle
+			cfg.UseOldRequestStyle = useOldRequestStyle
 		}
 	}
 }
@@ -527,7 +529,7 @@ func WithNoCallbacksAfterClientClose(noCallbacksAfterClientClose bool) kvstore.O
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.NoCallbacksAfterClientClose = noCallbacksAfterClientClose
+			cfg.NoCallbacksAfterClientClose = noCallbacksAfterClientClose
 		}
 	}
 }
@@ -537,7 +539,7 @@ func WithRetryOnFailedConnect(retryOnFailedConnect bool) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.RetryOnFailedConnect = retryOnFailedConnect
+			cfg.RetryOnFailedConnect = retryOnFailedConnect
 		}
 	}
 }
@@ -547,7 +549,7 @@ func WithCompression(compression bool) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.Compression = compression
+			cfg.Compression = compression
 		}
 	}
 }
@@ -557,7 +559,7 @@ func WithProxyPath(proxyPath string) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.ProxyPath = proxyPath
+			cfg.ProxyPath = proxyPath
 		}
 	}
 }
@@ -567,7 +569,7 @@ func WithInboxPrefix(inboxPrefix string) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.InboxPrefix = inboxPrefix
+			cfg.InboxPrefix = inboxPrefix
 		}
 	}
 }
@@ -577,7 +579,7 @@ func WithIgnoreAuthErrorAbort(ignoreAuthErrorAbort bool) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.IgnoreAuthErrorAbort = ignoreAuthErrorAbort
+			cfg.IgnoreAuthErrorAbort = ignoreAuthErrorAbort
 		}
 	}
 }
@@ -587,7 +589,7 @@ func WithSkipHostLookup(skipHostLookup bool) kvstore.Option {
 	return func(c kvstore.ConfigType) {
 		cfg, ok := c.(*Config)
 		if ok {
-			cfg.NatsOptions.SkipHostLookup = skipHostLookup
+			cfg.SkipHostLookup = skipHostLookup
 		}
 	}
 }

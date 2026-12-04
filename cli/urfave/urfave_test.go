@@ -8,10 +8,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const (
+	testAppName  = "testapp"
+	testCmdName  = "cmd"
+	testCmd2Name = "cmd2"
+	testSubName  = "sub"
+	testSubSub   = "subsub"
+	testService1 = "service1"
+)
+
 // TestEmptyParse tests parsing with an empty command list.
 func TestEmptyParse(t *testing.T) {
 	appContext := cli.NewAppContext(&cli.App{
-		Name:           "testapp",
+		Name:           testAppName,
 		Usage:          "A testapp",
 		Commands:       []*cli.Command{},
 		Flags:          []*cli.Flag{},
@@ -30,20 +39,20 @@ func TestGlobalFlags(t *testing.T) {
 	sliceFlag := cli.NewFlag("slice-flag", []string{"val1", "val2"}, cli.FlagUsage("A string slice flag"))
 
 	appContext := cli.NewAppContext(&cli.App{
-		Name:           "testapp",
+		Name:           testAppName,
 		Usage:          "A testapp with global flags",
 		Flags:          []*cli.Flag{strFlag, intFlag, sliceFlag},
 		NoGlobalConfig: true,
 	})
 
 	// Test with no flags set (using defaults)
-	_, err := Parse(appContext, []string{"testapp"})
+	_, err := Parse(appContext, []string{testAppName})
 	require.NoError(t, err)
 	// require.Len(t, flags, 3, "expected 3 flags")
 
 	// Test with flags set via command line
 	flags, err := Parse(appContext, []string{
-		"testapp",
+		testAppName,
 		"--str-flag", "custom-value",
 		"--int-flag", "100",
 		"--slice-flag", "val3",
@@ -75,14 +84,14 @@ func TestCommands(t *testing.T) {
 	cmdFlag2 := cli.NewFlag("cmd-flag2", 123, cli.FlagUsage("Another command flag"))
 
 	cmd := &cli.Command{
-		Name:    "cmd",
-		Service: "service1",
+		Name:    testCmdName,
+		Service: testService1,
 		Usage:   "A test command",
 		Flags:   []*cli.Flag{cmdFlag1, cmdFlag2},
 	}
 
 	appContext := cli.NewAppContext(&cli.App{
-		Name:           "testapp",
+		Name:           testAppName,
 		Usage:          "A testapp with commands",
 		Commands:       []*cli.Command{cmd},
 		NoGlobalConfig: true,
@@ -90,7 +99,7 @@ func TestCommands(t *testing.T) {
 
 	// Test with command and flags
 	flags, err := Parse(appContext, []string{
-		"testapp", "cmd",
+		testAppName, testCmdName,
 		"--cmd-flag1", "custom-cmd-value",
 		"--cmd-flag2", "456",
 	})
@@ -99,8 +108,8 @@ func TestCommands(t *testing.T) {
 	require.Len(t, flags, 2, "expected 2 flags")
 
 	// Verify selected command
-	require.Equal(t, []string{"cmd"}, appContext.SelectedCommand)
-	require.Equal(t, "service1", appContext.SelectedService)
+	require.Equal(t, []string{testCmdName}, appContext.SelectedCommand)
+	require.Equal(t, testService1, appContext.SelectedService)
 
 	// Verify flag values
 	for _, flag := range flags {
@@ -120,7 +129,7 @@ func TestNestedCommands(t *testing.T) {
 	// Create nested subcommands
 	subSubCmdFlag := cli.NewFlag("subsub-flag", "subsub-default", cli.FlagUsage("A sub-sub command flag"))
 	subSubCmd := &cli.Command{
-		Name:    "subsub",
+		Name:    testSubSub,
 		Service: "service3",
 		Usage:   "A sub-sub command",
 		Flags:   []*cli.Flag{subSubCmdFlag},
@@ -128,7 +137,7 @@ func TestNestedCommands(t *testing.T) {
 
 	subCmdFlag := cli.NewFlag("sub-flag", []string{"sub-val1"}, cli.FlagUsage("A sub command flag"))
 	subCmd := &cli.Command{
-		Name:        "sub",
+		Name:        testSubName,
 		Service:     "service2",
 		Usage:       "A sub command",
 		Flags:       []*cli.Flag{subCmdFlag},
@@ -137,15 +146,15 @@ func TestNestedCommands(t *testing.T) {
 
 	cmdFlag := cli.NewFlag("cmd-flag", 99, cli.FlagUsage("A command flag"))
 	cmd := &cli.Command{
-		Name:        "cmd",
-		Service:     "service1",
+		Name:        testCmdName,
+		Service:     testService1,
 		Usage:       "A main command",
 		Flags:       []*cli.Flag{cmdFlag},
 		Subcommands: []*cli.Command{subCmd},
 	}
 
 	appContext := cli.NewAppContext(&cli.App{
-		Name:           "testapp",
+		Name:           testAppName,
 		Usage:          "A testapp with nested commands",
 		Commands:       []*cli.Command{cmd},
 		NoGlobalConfig: true,
@@ -153,7 +162,7 @@ func TestNestedCommands(t *testing.T) {
 
 	// Test with deeply nested command
 	flags, err := Parse(appContext, []string{
-		"testapp", "cmd", "sub", "subsub",
+		testAppName, testCmdName, testSubName, testSubSub,
 		"--subsub-flag", "custom-subsub-value",
 	})
 
@@ -161,7 +170,7 @@ func TestNestedCommands(t *testing.T) {
 	require.Len(t, flags, 1, "expected 1 flag")
 
 	// Verify selected command
-	require.Equal(t, []string{"cmd", "sub", "subsub"}, appContext.SelectedCommand)
+	require.Equal(t, []string{testCmdName, testSubName, testSubSub}, appContext.SelectedCommand)
 	require.Equal(t, "service3", appContext.SelectedService)
 
 	// Verify flag values
@@ -177,14 +186,14 @@ func TestMixedFlagsAndCommands(t *testing.T) {
 	// Create command with flags
 	cmdFlag := cli.NewFlag("cmd-flag", "cmd-default", cli.FlagUsage("A command flag"))
 	cmd := &cli.Command{
-		Name:    "cmd",
-		Service: "service1",
+		Name:    testCmdName,
+		Service: testService1,
 		Usage:   "A test command",
 		Flags:   []*cli.Flag{cmdFlag},
 	}
 
 	appContext := cli.NewAppContext(&cli.App{
-		Name:           "testapp",
+		Name:           testAppName,
 		Usage:          "A testapp with global flags and commands",
 		Commands:       []*cli.Command{cmd},
 		Flags:          []*cli.Flag{globalFlag1, globalFlag2},
@@ -193,10 +202,10 @@ func TestMixedFlagsAndCommands(t *testing.T) {
 
 	// Test with global flags and command flags
 	flags, err := Parse(appContext, []string{
-		"testapp",
+		testAppName,
 		"--global-flag1", "custom-global-value",
 		"--global-flag2", "999",
-		"cmd",
+		testCmdName,
 		"--cmd-flag", "custom-cmd-value",
 	})
 
@@ -204,7 +213,7 @@ func TestMixedFlagsAndCommands(t *testing.T) {
 	require.Len(t, flags, 3, "expected 3 flags (2 global + 1 command)")
 
 	// Verify selected command
-	require.Equal(t, []string{"cmd"}, appContext.SelectedCommand)
+	require.Equal(t, []string{testCmdName}, appContext.SelectedCommand)
 
 	// Check flag values
 	globalFlag1Found := false
@@ -236,21 +245,21 @@ func TestMultipleCommands(t *testing.T) {
 	cmd1Flag := cli.NewFlag("cmd1-flag", "cmd1-default", cli.FlagUsage("Command 1 flag"))
 	cmd1 := &cli.Command{
 		Name:    "cmd1",
-		Service: "service1",
+		Service: testService1,
 		Usage:   "First command",
 		Flags:   []*cli.Flag{cmd1Flag},
 	}
 
 	cmd2Flag := cli.NewFlag("cmd2-flag", "cmd2-default", cli.FlagUsage("Command 2 flag"))
 	cmd2 := &cli.Command{
-		Name:    "cmd2",
+		Name:    testCmd2Name,
 		Service: "service2",
 		Usage:   "Second command",
 		Flags:   []*cli.Flag{cmd2Flag},
 	}
 
 	appContext := cli.NewAppContext(&cli.App{
-		Name:           "testapp",
+		Name:           testAppName,
 		Usage:          "A testapp with multiple commands",
 		Commands:       []*cli.Command{cmd1, cmd2},
 		NoGlobalConfig: true,
@@ -258,7 +267,7 @@ func TestMultipleCommands(t *testing.T) {
 
 	// Test with second command
 	flags, err := Parse(appContext, []string{
-		"testapp", "cmd2",
+		testAppName, testCmd2Name,
 		"--cmd2-flag", "custom-cmd2-value",
 	})
 
@@ -266,7 +275,7 @@ func TestMultipleCommands(t *testing.T) {
 	require.Len(t, flags, 1, "expected 1 flag")
 
 	// Verify selected command
-	require.Equal(t, []string{"cmd2"}, appContext.SelectedCommand)
+	require.Equal(t, []string{testCmd2Name}, appContext.SelectedCommand)
 	require.Equal(t, "service2", appContext.SelectedService)
 
 	// Verify flag value

@@ -26,7 +26,7 @@ func NewRouter(logger log.Logger) *Router {
 		httprouter: httprouter.New(),
 	}
 
-	r.httprouter.PanicHandler = func(w http.ResponseWriter, _ *http.Request, i interface{}) {
+	r.httprouter.PanicHandler = func(w http.ResponseWriter, _ *http.Request, i any) {
 		r.logger.Error("Panic", slog.String("error", fmt.Sprint(i)))
 		http.Error(w, fmt.Sprint(i), http.StatusInternalServerError)
 	}

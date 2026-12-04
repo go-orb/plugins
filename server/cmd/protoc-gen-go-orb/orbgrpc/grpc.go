@@ -69,11 +69,13 @@ func (serviceGenerateHelper) genFullMethods(g *protogen.GeneratedFile, service *
 	}
 
 	g.P("const (")
+
 	for _, method := range service.Methods {
 		fmSymbol := helper.formatFullMethodSymbol(service, method)
 		fmName := fmt.Sprintf("/%s/%s", service.Desc.FullName(), method.Desc.Name())
 		g.P(fmSymbol, ` = "`, fmName, `"`)
 	}
+
 	g.P(")")
 	g.P()
 }
@@ -91,6 +93,7 @@ func (serviceGenerateHelper) generateNewClientDefinitions(g *protogen.GeneratedF
 
 func (serviceGenerateHelper) generateUnimplementedServerType(gen *protogen.Plugin, file *protogen.File, g *protogen.GeneratedFile, service *protogen.Service) {
 	serverType := service.GoName + "Server"
+
 	mustOrShould := "must"
 	if !*RequireUnimplemented {
 		mustOrShould = "should"
@@ -103,18 +106,22 @@ func (serviceGenerateHelper) generateUnimplementedServerType(gen *protogen.Plugi
 	g.P("// pointer dereference when methods are called.")
 	g.P("type Unimplemented", serverType, " struct {}")
 	g.P()
+
 	for _, method := range service.Methods {
 		nilArg := ""
 		if !method.Desc.IsStreamingClient() && !method.Desc.IsStreamingServer() {
 			nilArg = "nil,"
 		}
+
 		g.P("func (Unimplemented", serverType, ") ", serverSignature(g, method), "{")
 		g.P("return ", nilArg, statusPackage.Ident("Errorf"), "(", codesPackage.Ident("Unimplemented"), `, "method `, method.GoName, ` not implemented")`)
 		g.P("}")
 	}
+
 	if *RequireUnimplemented {
 		g.P("func (Unimplemented", serverType, ") mustEmbedUnimplemented", serverType, "() {}")
 	}
+
 	g.P("func (Unimplemented", serverType, ") testEmbeddedByValue() {}")
 	g.P()
 }
@@ -128,6 +135,7 @@ func (serviceGenerateHelper) generateServerFunctions(gen *protogen.Plugin, file 
 		})
 		handlerNames = append(handlerNames, hname)
 	}
+
 	genServiceDesc(file, g, serviceDescVar, serverType, service, handlerNames)
 }
 
@@ -148,6 +156,7 @@ func GenerateFile(gen *protogen.Plugin, file *protogen.File) *protogen.Generated
 	if len(file.Services) == 0 {
 		return nil
 	}
+
 	filename := file.GeneratedFilenamePrefix + "_orb-grpc.pb.go"
 	g := gen.NewGeneratedFile(filename, file.GoImportPath)
 	// Attach all comments associated with the syntax field.
@@ -156,17 +165,20 @@ func GenerateFile(gen *protogen.Plugin, file *protogen.File) *protogen.Generated
 	g.P("// versions:")
 	g.P("// - protoc-gen-go-orb  v", Version)
 	g.P("// - protoc             ", protocVersion(gen))
+
 	if file.Proto.GetOptions().GetDeprecated() {
 		g.P("// ", file.Desc.Path(), " is a deprecated file.")
 	} else {
 		g.P("// source: ", file.Desc.Path())
 	}
+
 	g.P()
 	// Attach all comments associated with the package field.
 	genLeadingComments(g, file.Desc.SourceLocations().ByPath(protoreflect.SourcePath{fileDescriptorProtoPackageFieldNumber}))
 	g.P("package ", file.GoPackageName)
 	g.P()
 	generateFileContent(gen, file, g)
+
 	return g
 }
 
@@ -175,10 +187,12 @@ func protocVersion(gen *protogen.Plugin) string {
 	if v == nil {
 		return "(unknown)"
 	}
+
 	var suffix string
 	if s := v.GetSuffix(); s != "" {
 		suffix = "-" + s
 	}
+
 	return fmt.Sprintf("v%d.%d.%d%s", v.GetMajor(), v.GetMinor(), v.GetPatch(), suffix)
 }
 
@@ -190,6 +204,7 @@ func generateFileContent(gen *protogen.Plugin, file *protogen.File, g *protogen.
 
 	g.P("// This is a compile-time assertion to ensure that this generated file")
 	g.P("// is compatible with the grpc package it is being compiled against.")
+
 	if *UseGenericStreams {
 		g.P("// Requires gRPC-Go v1.64.0 or later.")
 		g.P("const _ = ", grpcPackage.Ident("SupportPackageIsVersion9"))
@@ -197,7 +212,9 @@ func generateFileContent(gen *protogen.Plugin, file *protogen.File, g *protogen.
 		g.P("// Requires gRPC-Go v1.62.0 or later.")
 		g.P("const _ = ", grpcPackage.Ident("SupportPackageIsVersion8")) // When changing, update version number above.
 	}
+
 	g.P()
+
 	for _, service := range file.Services {
 		genService(gen, file, g, service)
 	}
@@ -244,19 +261,25 @@ func genService(gen *protogen.Plugin, file *protogen.File, g *protogen.Generated
 		g.P("//")
 		g.P(deprecationComment)
 	}
+
 	g.AnnotateSymbol(serverType, protogen.Annotation{Location: service.Location})
 	g.P("type ", serverType, " interface {")
+
 	for _, method := range service.Methods {
 		g.AnnotateSymbol(serverType+"."+method.GoName, protogen.Annotation{Location: method.Location})
+
 		if method.Desc.Options().(*descriptorpb.MethodOptions).GetDeprecated() { //nolint:errcheck
 			g.P(deprecationComment)
 		}
+
 		g.P(method.Comments.Leading,
 			serverSignature(g, method))
 	}
+
 	if *RequireUnimplemented {
 		g.P("mustEmbedUnimplemented", serverType, "()")
 	}
+
 	g.P("}")
 	g.P()
 
@@ -275,6 +298,7 @@ func genService(gen *protogen.Plugin, file *protogen.File, g *protogen.Generated
 	if service.Desc.Options().(*descriptorpb.ServiceOptions).GetDeprecated() { //nolint:errcheck
 		g.P(deprecationComment)
 	}
+
 	serviceDescVar := service.GoName + "_ServiceDesc"
 	g.P("func register", service.GoName, "GRPCHandler(s ", grpcPackage.Ident("ServiceRegistrar"), ", srv ", serverType, ") {")
 	g.P("// If the following call panics, it indicates Unimplemented", serverType, " was")
@@ -293,14 +317,18 @@ func genService(gen *protogen.Plugin, file *protogen.File, g *protogen.Generated
 
 func serverSignature(g *protogen.GeneratedFile, method *protogen.Method) string {
 	var reqArgs []string
+
 	ret := "error"
+
 	if !method.Desc.IsStreamingClient() && !method.Desc.IsStreamingServer() {
 		reqArgs = append(reqArgs, g.QualifiedGoIdent(contextPackage.Ident("Context")))
 		ret = "(*" + g.QualifiedGoIdent(method.Output.GoIdent) + ", error)"
 	}
+
 	if !method.Desc.IsStreamingClient() {
 		reqArgs = append(reqArgs, "*"+g.QualifiedGoIdent(method.Input.GoIdent))
 	}
+
 	if method.Desc.IsStreamingClient() || method.Desc.IsStreamingServer() {
 		if *UseGenericStreams {
 			reqArgs = append(reqArgs, serverStreamInterface(g, method))
@@ -308,6 +336,7 @@ func serverSignature(g *protogen.GeneratedFile, method *protogen.Method) string 
 			reqArgs = append(reqArgs, method.Parent.GoName+"_"+method.GoName+"Server")
 		}
 	}
+
 	return method.GoName + "(" + strings.Join(reqArgs, ", ") + ") " + ret
 }
 
@@ -320,32 +349,41 @@ func genServiceDesc(file *protogen.File, g *protogen.GeneratedFile, serviceDescV
 	g.P("ServiceName: ", strconv.Quote(string(service.Desc.FullName())), ",")
 	g.P("HandlerType: (*", serverType, ")(nil),")
 	g.P("Methods: []", grpcPackage.Ident("MethodDesc"), "{")
+
 	for i, method := range service.Methods {
 		if method.Desc.IsStreamingClient() || method.Desc.IsStreamingServer() {
 			continue
 		}
+
 		g.P("{")
 		g.P("MethodName: ", strconv.Quote(string(method.Desc.Name())), ",")
 		g.P("Handler: ", handlerNames[i], ",")
 		g.P("},")
 	}
+
 	g.P("},")
 	g.P("Streams: []", grpcPackage.Ident("StreamDesc"), "{")
+
 	for i, method := range service.Methods {
 		if !method.Desc.IsStreamingClient() && !method.Desc.IsStreamingServer() {
 			continue
 		}
+
 		g.P("{")
 		g.P("StreamName: ", strconv.Quote(string(method.Desc.Name())), ",")
 		g.P("Handler: ", handlerNames[i], ",")
+
 		if method.Desc.IsStreamingServer() {
 			g.P("ServerStreams: true,")
 		}
+
 		if method.Desc.IsStreamingClient() {
 			g.P("ClientStreams: true,")
 		}
+
 		g.P("},")
 	}
+
 	g.P("},")
 	g.P("Metadata: \"", file.Desc.Path(), "\",")
 	g.P("}")
@@ -374,6 +412,7 @@ func genServerMethod(_ *protogen.Plugin, _ *protogen.File, g *protogen.Generated
 		g.P("if interceptor == nil { return srv.(", service.GoName, "Server).", method.GoName, "(ctx, in) }")
 		g.P("info := &", grpcPackage.Ident("UnaryServerInfo"), "{")
 		g.P("Server: srv,")
+
 		fmSymbol := helper.formatFullMethodSymbol(service, method)
 		g.P("FullMethod: ", fmSymbol, ",")
 		g.P("}")
@@ -383,6 +422,7 @@ func genServerMethod(_ *protogen.Plugin, _ *protogen.File, g *protogen.Generated
 		g.P("return interceptor(ctx, in, info, handler)")
 		g.P("}")
 		g.P()
+
 		return hname
 	}
 
@@ -393,6 +433,7 @@ func genServerMethod(_ *protogen.Plugin, _ *protogen.File, g *protogen.Generated
 	}
 
 	g.P("func ", hnameFuncNameFormatter(hname), "(srv interface{}, stream ", grpcPackage.Ident("ServerStream"), ") error {")
+
 	if !method.Desc.IsStreamingClient() {
 		g.P("m := new(", method.Input.GoIdent, ")")
 		g.P("if err := stream.RecvMsg(m); err != nil { return err }")
@@ -400,6 +441,7 @@ func genServerMethod(_ *protogen.Plugin, _ *protogen.File, g *protogen.Generated
 	} else {
 		g.P("return srv.(", service.GoName, "Server).", method.GoName, "(&", streamImpl, "{ServerStream: stream})")
 	}
+
 	g.P("}")
 	g.P()
 
@@ -408,6 +450,7 @@ func genServerMethod(_ *protogen.Plugin, _ *protogen.File, g *protogen.Generated
 		g.P("// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.")
 		g.P("type ", service.GoName, "_", method.GoName, "Server = ", serverStreamInterface(g, method))
 		g.P()
+
 		return hname
 	}
 
@@ -418,15 +461,19 @@ func genServerMethod(_ *protogen.Plugin, _ *protogen.File, g *protogen.Generated
 	genRecv := method.Desc.IsStreamingClient()
 
 	g.P("type ", service.GoName, "_", method.GoName, "Server interface {")
+
 	if genSend {
 		g.P("Send(*", method.Output.GoIdent, ") error")
 	}
+
 	if genSendAndClose {
 		g.P("SendAndClose(*", method.Output.GoIdent, ") error")
 	}
+
 	if genRecv {
 		g.P("Recv() (*", method.Input.GoIdent, ", error)")
 	}
+
 	g.P(grpcPackage.Ident("ServerStream"))
 	g.P("}")
 	g.P()
@@ -442,12 +489,14 @@ func genServerMethod(_ *protogen.Plugin, _ *protogen.File, g *protogen.Generated
 		g.P("}")
 		g.P()
 	}
+
 	if genSendAndClose {
 		g.P("func (x *", streamImpl, ") SendAndClose(m *", method.Output.GoIdent, ") error {")
 		g.P("return x.ServerStream.SendMsg(m)")
 		g.P("}")
 		g.P()
 	}
+
 	if genRecv {
 		g.P("func (x *", streamImpl, ") Recv() (*", method.Input.GoIdent, ", error) {")
 		g.P("m := new(", method.Input.GoIdent, ")")
@@ -465,6 +514,7 @@ func genLeadingComments(g *protogen.GeneratedFile, loc protoreflect.SourceLocati
 		g.P(protogen.Comments(s))
 		g.P()
 	}
+
 	if s := loc.LeadingComments; s != "" {
 		g.P(protogen.Comments(s))
 		g.P()

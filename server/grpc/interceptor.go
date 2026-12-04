@@ -61,7 +61,8 @@ func (s *Server) unaryServerInterceptor() grpc.UnaryServerInterceptor {
 				gOutMd[k] = []string{v}
 			}
 
-			if err := grpc.SendHeader(ctx, gOutMd); err != nil {
+			err := grpc.SendHeader(ctx, gOutMd)
+			if err != nil {
 				return nil, status.Errorf(codes.Internal, "internal error while sending headers")
 			}
 		}
@@ -83,6 +84,7 @@ func (s *Server) unaryServerInterceptor() grpc.UnaryServerInterceptor {
 
 type serverStreamWrapper struct {
 	grpc.ServerStream
+
 	ctx context.Context
 }
 
@@ -90,7 +92,7 @@ func (s *serverStreamWrapper) Context() context.Context {
 	return s.ctx
 }
 
-func (s *serverStreamWrapper) SendMsg(msg interface{}) error {
+func (s *serverStreamWrapper) SendMsg(msg any) error {
 	outMd, ok := metadata.Outgoing(s.ctx)
 
 	if ok && len(outMd) > 0 {
@@ -100,7 +102,8 @@ func (s *serverStreamWrapper) SendMsg(msg interface{}) error {
 			gOutMd[k] = []string{v}
 		}
 
-		if err := grpc.SendHeader(s.ctx, gOutMd); err != nil {
+		err := grpc.SendHeader(s.ctx, gOutMd)
+		if err != nil {
 			return status.Errorf(codes.Internal, "internal error while sending headers")
 		}
 	}
@@ -137,7 +140,6 @@ func (s *Server) streamServerInterceptor() grpc.StreamServerInterceptor {
 		}
 
 		err := handler(srv, &serverStreamWrapper{serverStream, ctx})
-
 		if err != nil {
 			oErr := orberrors.From(err)
 			gCode := HTTPStatusToCode(oErr.Code)

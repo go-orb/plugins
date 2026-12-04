@@ -500,7 +500,9 @@ func (f protoFile) Render() string {
 	}
 
 	buf := bytes.Buffer{}
-	if err := tmpl.Execute(&buf, f); err != nil {
+
+	err = tmpl.Execute(&buf, f)
+	if err != nil {
 		panic(err)
 	}
 

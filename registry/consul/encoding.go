@@ -12,7 +12,9 @@ func encode(buf []byte) string {
 	defer b.Reset()
 
 	w := zlib.NewWriter(&b)
-	if _, err := w.Write(buf); err != nil {
+
+	_, err := w.Write(buf)
+	if err != nil {
 		return ""
 	}
 
@@ -28,14 +30,13 @@ func decode(d string) []byte {
 	}
 
 	br := bytes.NewReader(hr)
-	zr, err := zlib.NewReader(br)
 
+	zr, err := zlib.NewReader(br)
 	if err != nil {
 		return nil
 	}
 
 	rbuf, err := io.ReadAll(zr)
-
 	if err != nil {
 		return nil
 	}

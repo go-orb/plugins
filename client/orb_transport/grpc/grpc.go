@@ -129,7 +129,7 @@ func (t *Transport) Request(ctx context.Context, infos client.RequestInfos, req 
 	}
 
 	// Append go-orb metadata to grpc.
-	kv := []string{}
+	kv := make([]string, 0, 2*len(opts.Metadata))
 	for k, v := range opts.Metadata {
 		kv = append(kv, k, v)
 	}
@@ -181,7 +181,7 @@ func (t *Transport) Stream(ctx context.Context, infos client.RequestInfos, opts 
 	}
 
 	// Append go-orb metadata to grpc.
-	kv := []string{}
+	kv := make([]string, 0, 2*len(opts.Metadata))
 	for k, v := range opts.Metadata {
 		kv = append(kv, k, v)
 	}
@@ -202,12 +202,11 @@ func (t *Transport) Stream(ctx context.Context, infos client.RequestInfos, opts 
 	}
 
 	// Create a new gRPC stream.
-	grpcStream, err := conn.ClientConn.NewStream(ctx, &grpc.StreamDesc{
+	grpcStream, err := conn.NewStream(ctx, &grpc.StreamDesc{
 		StreamName:    infos.Endpoint,
 		ServerStreams: true,
 		ClientStreams: true,
 	}, infos.Endpoint, callOpts...)
-
 	if err != nil {
 		conn.Unhealthy()
 		_ = conn.Close() //nolint:errcheck
@@ -246,7 +245,7 @@ func (g *grpcClientStream) Context() context.Context {
 }
 
 // Send sends a message to the stream.
-func (g *grpcClientStream) Send(msg interface{}) error {
+func (g *grpcClientStream) Send(msg any) error {
 	if g.closed {
 		return orberrors.ErrBadRequest.WrapNew("stream is closed")
 	}
@@ -255,7 +254,8 @@ func (g *grpcClientStream) Send(msg interface{}) error {
 		return orberrors.ErrBadRequest.WrapNew("send direction is closed")
 	}
 
-	if err := g.stream.SendMsg(msg); err != nil {
+	err := g.stream.SendMsg(msg)
+	if err != nil {
 		g.conn.Unhealthy()
 		return toOrbError(err)
 	}
@@ -264,12 +264,13 @@ func (g *grpcClientStream) Send(msg interface{}) error {
 }
 
 // Recv receives a message from the stream.
-func (g *grpcClientStream) Recv(msg interface{}) error {
+func (g *grpcClientStream) Recv(msg any) error {
 	if g.closed {
 		return orberrors.ErrBadRequest.WrapNew("stream is closed")
 	}
 
-	if err := g.stream.RecvMsg(msg); err != nil {
+	err := g.stream.RecvMsg(msg)
+	if err != nil {
 		g.conn.Unhealthy()
 		return toOrbError(err)
 	}
@@ -331,12 +332,12 @@ func (g *grpcClientStream) CloseSend() error {
 }
 
 // SendMsg is an alias for Send to satisfy the client.Stream interface.
-func (g *grpcClientStream) SendMsg(m interface{}) error {
+func (g *grpcClientStream) SendMsg(m any) error {
 	return g.Send(m)
 }
 
 // RecvMsg is an alias for Recv to satisfy the client.Stream interface.
-func (g *grpcClientStream) RecvMsg(m interface{}) error {
+func (g *grpcClientStream) RecvMsg(m any) error {
 	return g.Recv(m)
 }
 
@@ -361,8 +362,9 @@ func (t *Transport) createConn(_ context.Context, addr string, tlsConfig *tls.Co
 	}
 
 	// Setup dialer.
-	opts = append(opts, grpc.WithContextDialer(func(_ context.Context, addr string) (net.Conn, error) {
-		return net.DialTimeout(t.network, addr, time.Duration(t.config.DialTimeout))
+	opts = append(opts, grpc.WithContextDialer(func(ctx context.Context, addr string) (net.Conn, error) {
+		dialer := &net.Dialer{Timeout: time.Duration(t.config.DialTimeout)}
+		return dialer.DialContext(ctx, t.network, addr)
 	}))
 
 	// Increase the max receive buffer size to 10MB to allow for large gRPC messages.
