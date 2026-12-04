@@ -5,7 +5,7 @@ go 1.26.10
 require (
 	github.com/BurntSushi/toml v1.6.0
 	github.com/cornelk/hashmap v1.0.8
-	github.com/go-orb/go-orb v0.4.1
+	github.com/go-orb/go-orb v0.5.0
 	github.com/go-playground/form/v4 v4.5.1
 	github.com/goccy/go-json v0.12.0
 	github.com/google/uuid v1.6.0
