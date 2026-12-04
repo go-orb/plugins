@@ -76,7 +76,7 @@ func Query(params *QueryParam, logger log.Logger) error {
 
 	// Set the multicast interface
 	if params.Interface != nil {
-		err = client.setInterface(params.Interface, false)
+		err = client.setInterface(params.Interface, true)
 		if err != nil {
 			return err
 		}
@@ -108,6 +108,11 @@ func Query(params *QueryParam, logger log.Logger) error {
 
 // Listen listens indefinitely for multicast updates.
 func Listen(ctx context.Context, logger log.Logger, entries chan<- *ServiceEntry) error {
+	return ListenWithInterface(ctx, logger, nil, entries)
+}
+
+// ListenWithInterface listens indefinitely for multicast updates on the given interface (or all interfaces if nil).
+func ListenWithInterface(ctx context.Context, logger log.Logger, iface *net.Interface, entries chan<- *ServiceEntry) error {
 	// Create a new client
 	client, err := newClient(logger)
 	if err != nil {
@@ -115,7 +120,12 @@ func Listen(ctx context.Context, logger log.Logger, entries chan<- *ServiceEntry
 	}
 	defer client.Close() //nolint:errcheck
 
-	// client.setInterface(nil, true)
+	if iface != nil {
+		err = client.setInterface(iface, true)
+		if err != nil {
+			return err
+		}
+	}
 
 	// Start listening for response packets
 	msgCh := make(chan *dns.Msg, 32)
@@ -174,6 +184,9 @@ type client struct {
 
 	ipv4MulticastConn *net.UDPConn
 	ipv6MulticastConn *net.UDPConn
+
+	iface   *net.Interface
+	loIface *net.Interface
 
 	closed    bool
 	closedCh  chan struct{} // TODO(reddaly): This doesn't appear to be used.
@@ -273,6 +286,7 @@ func newClient(logger log.Logger) (*client, error) { //nolint:funlen,gocyclo
 		ipv6MulticastConn: mconn6,
 		ipv4UnicastConn:   uconn4,
 		ipv6UnicastConn:   uconn6,
+		loIface:           util.LoopbackInterface(),
 		closedCh:          make(chan struct{}),
 	}
 
@@ -328,28 +342,40 @@ func (c *client) Close() error {
 // setInterface is used to set the query interface, uses system
 // default if not provided.
 func (c *client) setInterface(iface *net.Interface, loopback bool) error {
-	pconn4 := ipv4.NewPacketConn(c.ipv4UnicastConn)
+	c.iface = iface
 
-	err := pconn4.JoinGroup(iface, &net.UDPAddr{IP: server.MDNSGroupIPv4})
+	uconn4 := ipv4.NewPacketConn(c.ipv4UnicastConn)
+
+	err := uconn4.JoinGroup(iface, &net.UDPAddr{IP: server.MDNSGroupIPv4})
 	if err != nil {
 		return err
 	}
 
-	pconn6 := ipv6.NewPacketConn(c.ipv6UnicastConn)
-
-	err = pconn6.JoinGroup(iface, &net.UDPAddr{IP: server.MDNSGroupIPv6})
+	err = uconn4.SetMulticastInterface(iface)
 	if err != nil {
 		return err
 	}
 
-	pconn4 = ipv4.NewPacketConn(c.ipv4MulticastConn)
+	uconn6 := ipv6.NewPacketConn(c.ipv6UnicastConn)
+
+	err = uconn6.JoinGroup(iface, &net.UDPAddr{IP: server.MDNSGroupIPv6})
+	if err != nil {
+		return err
+	}
+
+	err = uconn6.SetMulticastInterface(iface)
+	if err != nil {
+		return err
+	}
+
+	pconn4 := ipv4.NewPacketConn(c.ipv4MulticastConn)
 
 	err = pconn4.JoinGroup(iface, &net.UDPAddr{IP: server.MDNSGroupIPv4})
 	if err != nil {
 		return err
 	}
 
-	pconn6 = ipv6.NewPacketConn(c.ipv6MulticastConn)
+	pconn6 := ipv6.NewPacketConn(c.ipv6MulticastConn)
 
 	err = pconn6.JoinGroup(iface, &net.UDPAddr{IP: server.MDNSGroupIPv6})
 	if err != nil {
@@ -357,6 +383,16 @@ func (c *client) setInterface(iface *net.Interface, loopback bool) error {
 	}
 
 	if loopback {
+		err = uconn4.SetMulticastLoopback(true)
+		if err != nil {
+			return err
+		}
+
+		err = uconn6.SetMulticastLoopback(true)
+		if err != nil {
+			return err
+		}
+
 		err = pconn4.SetMulticastLoopback(true)
 		if err != nil {
 			return err
@@ -465,12 +501,24 @@ func (c *client) sendQuery(q *dns.Msg) error {
 		if err != nil {
 			return err
 		}
+
+		if c.iface == nil && c.loIface != nil {
+			// Best-effort multicast on loopback so local servers behind a firewall receive it.
+			cm := &ipv4.ControlMessage{IfIndex: c.loIface.Index}
+			_, _ = ipv4.NewPacketConn(c.ipv4UnicastConn).WriteTo(buf, cm, server.IPv4Addr) //nolint:errcheck
+		}
 	}
 
 	if c.ipv6UnicastConn != nil {
 		_, err = c.ipv6UnicastConn.WriteToUDP(buf, server.IPv6Addr)
 		if err != nil {
 			return err
+		}
+
+		if c.iface == nil && c.loIface != nil {
+			// Best-effort multicast on loopback so local servers behind a firewall receive it.
+			cm := &ipv6.ControlMessage{IfIndex: c.loIface.Index}
+			_, _ = ipv6.NewPacketConn(c.ipv6UnicastConn).WriteTo(buf, cm, server.IPv6Addr) //nolint:errcheck
 		}
 	}
 

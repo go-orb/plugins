@@ -117,6 +117,7 @@ type Registry struct {
 	config Config
 	logger log.Logger
 	codec  codecs.Marshaler
+	iface  *net.Interface
 
 	services map[string][]*mdnsEntry
 
@@ -187,10 +188,19 @@ func New(cfg Config, log log.Logger) (*Registry, error) {
 		return nil, fmt.Errorf("get codec: %w", err)
 	}
 
+	var iface *net.Interface
+	if cfg.Interface != "" {
+		iface, err = net.InterfaceByName(cfg.Interface)
+		if err != nil {
+			return nil, fmt.Errorf("lookup interface %q: %w", cfg.Interface, err)
+		}
+	}
+
 	reg := &Registry{
 		config:   cfg,
 		codec:    codec,
 		logger:   log,
+		iface:    iface,
 		services: make(map[string][]*mdnsEntry),
 		watchers: make(map[string]*mdnsWatcher),
 	}
@@ -248,7 +258,7 @@ func (m *Registry) Register(_ context.Context, serviceNode registry.ServiceNode)
 		}
 
 		srv, err := server.NewServer(
-			&server.Config{Zone: &dns.SDService{MDNSService: s}, LocalhostChecking: true},
+			&server.Config{Zone: &dns.SDService{MDNSService: s}, Iface: m.iface, LocalhostChecking: true},
 			m.logger,
 		)
 		if err != nil {
@@ -338,6 +348,7 @@ func (m *Registry) GetService(ctx context.Context, namespace, region, name strin
 	params.Context = qCtx
 	params.Entries = entries
 	params.Domain = serviceDomain(namespace, region, m.config.Domain)
+	params.Interface = m.iface
 
 	// Execute the query
 	go func() {
@@ -436,6 +447,7 @@ func (m *Registry) ListServices(ctx context.Context, namespace, region string, s
 
 	params.Entries = entries
 	params.Domain = serviceDomain(namespace, region, m.config.Domain)
+	params.Interface = m.iface
 
 	var services []registry.ServiceNode
 
@@ -540,7 +552,7 @@ func (m *Registry) Watch(ctx context.Context, opts ...registry.WatchOption) (reg
 
 	go func() {
 		// Start listening, blocking call
-		err := client.Listen(ctx, m.logger, m.watchListener)
+		err := client.ListenWithInterface(ctx, m.logger, m.iface, m.watchListener)
 		if err != nil {
 			m.logger.Error("Failed to listen", "err", err)
 		}
@@ -628,7 +640,7 @@ func (m *Registry) registerNode(node registry.ServiceNode, entries []*mdnsEntry)
 	}
 
 	srv, err := server.NewServer(
-		&server.Config{Zone: serverZone, LocalhostChecking: true},
+		&server.Config{Zone: serverZone, Iface: m.iface, LocalhostChecking: true},
 		m.logger,
 	)
 	if err != nil {

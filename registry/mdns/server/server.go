@@ -99,6 +99,7 @@ type Server struct {
 	wg           sync.WaitGroup
 
 	outboundIP net.IP
+	loIface    *net.Interface
 }
 
 // NewServer is used to create a new mDNS server from a config.
@@ -136,8 +137,15 @@ func NewServer(config *Config, logger log.Logger) (*Server, error) { //nolint:go
 		return nil, err
 	}
 
+	var loIface *net.Interface
+
 	if config.Iface != nil { //nolint:nestif
 		err = connIPv4.JoinGroup(config.Iface, &net.UDPAddr{IP: MDNSGroupIPv4})
+		if err != nil {
+			return nil, err
+		}
+
+		err = connIPv4.SetMulticastInterface(config.Iface)
 		if err != nil {
 			return nil, err
 		}
@@ -146,7 +154,14 @@ func NewServer(config *Config, logger log.Logger) (*Server, error) { //nolint:go
 		if err != nil {
 			return nil, err
 		}
+
+		err = connIPv6.SetMulticastInterface(config.Iface)
+		if err != nil {
+			return nil, err
+		}
 	} else {
+		loIface = util.LoopbackInterface()
+
 		ifaces, err := net.Interfaces()
 		if err != nil {
 			return nil, err
@@ -190,6 +205,7 @@ func NewServer(config *Config, logger log.Logger) (*Server, error) { //nolint:go
 		ipv6List:   ipv6List,
 		shutdownCh: make(chan struct{}),
 		outboundIP: ipFunc(),
+		loIface:    loIface,
 	}
 
 	go s.recv(s.ipv4List)
@@ -252,12 +268,22 @@ func (s *Server) SendMulticast(msg *dns.Msg) error {
 		if err != nil {
 			return err
 		}
+
+		if s.loIface != nil {
+			// Best-effort multicast on loopback so local listeners behind a firewall receive it.
+			_, _ = ipv4.NewPacketConn(s.ipv4List).WriteTo(buf, &ipv4.ControlMessage{IfIndex: s.loIface.Index}, IPv4Addr) //nolint:errcheck
+		}
 	}
 
 	if s.ipv6List != nil {
 		_, err = s.ipv6List.WriteToUDP(buf, IPv6Addr)
 		if err != nil {
 			return err
+		}
+
+		if s.loIface != nil {
+			// Best-effort multicast on loopback so local listeners behind a firewall receive it.
+			_, _ = ipv6.NewPacketConn(s.ipv6List).WriteTo(buf, &ipv6.ControlMessage{IfIndex: s.loIface.Index}, IPv6Addr) //nolint:errcheck
 		}
 	}
 
