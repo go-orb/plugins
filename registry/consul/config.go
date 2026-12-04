@@ -26,10 +26,6 @@ var (
 	DefaultCache = true
 )
 
-func init() {
-	registry.Plugins.Add(Name, Provide)
-}
-
 // Config provides configuration for the consul registry.
 type Config struct {
 	registry.Config `yaml:",inline"`

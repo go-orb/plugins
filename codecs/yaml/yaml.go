@@ -11,8 +11,9 @@ import (
 
 var _ codecs.Marshaler = (*Yaml)(nil)
 
-func init() {
-	codecs.Register("yaml", &Yaml{})
+// New creates a new YAML codec.
+func New() *Yaml {
+	return &Yaml{}
 }
 
 // Yaml implements the codecs.Marshaler interface. It can be used to encode/decode

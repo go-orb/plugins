@@ -11,8 +11,9 @@ import (
 
 var _ codecs.Marshaler = (*Codec)(nil)
 
-func init() {
-	codecs.Register("msgpack", &Codec{})
+// New creates a new msgpack codec.
+func New() *Codec {
+	return &Codec{}
 }
 
 // Codec implements the codecs.Marshal interface, and can be used for marshaling

@@ -7,17 +7,21 @@ import (
 	"path/filepath"
 	"testing"
 
-	// Import codec plugins to register them.
-	_ "github.com/go-orb/plugins/codecs/json"
-	_ "github.com/go-orb/plugins/codecs/yaml"
+	"github.com/go-orb/go-orb/codecs"
+	jsoncodec "github.com/go-orb/plugins/codecs/json"
+	yamlcodec "github.com/go-orb/plugins/codecs/yaml"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
+func newTestSource() *Source {
+	return &Source{codecs: codecs.NewRegistry(jsoncodec.New(), yamlcodec.New())}
+}
+
 func TestGetMarshaler(t *testing.T) {
 	// Setup
-	s := &Source{}
+	s := newTestSource()
 
 	// Test cases
 	tests := []struct {
@@ -77,7 +81,7 @@ func TestGetMarshaler(t *testing.T) {
 
 func TestReadFromBase64(t *testing.T) {
 	// Setup
-	s := &Source{}
+	s := newTestSource()
 
 	// Test cases
 	tests := []struct {
@@ -133,7 +137,7 @@ func TestReadFromBase64(t *testing.T) {
 
 func TestReadFromFile(t *testing.T) {
 	// Setup.
-	s := &Source{}
+	s := newTestSource()
 
 	// Create temporary test files.
 	tmpDir := t.TempDir()
@@ -203,7 +207,7 @@ func TestReadFromFile(t *testing.T) {
 
 func TestRead(t *testing.T) {
 	// Setup.
-	s := &Source{}
+	s := newTestSource()
 
 	// Create a temporary test file.
 	tmpDir := t.TempDir()

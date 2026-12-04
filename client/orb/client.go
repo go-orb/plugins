@@ -150,15 +150,16 @@ func (c *Client) resolveService(
 			return nil, ctx.Err()
 		}
 
-		if _, err := client.ResolveMemoryServer(service); err == nil {
-			rNodes := make([]registry.ServiceNode, 0)
-			rNodes = append(rNodes, registry.ServiceNode{
-				Name:    service,
-				Scheme:  "memory",
-				Address: "",
-			})
+		if c.config.Memory != nil {
+			if _, err := c.config.Memory.ResolveMemoryServer(service); err == nil {
+				rNodes := []registry.ServiceNode{{
+					Name:    service,
+					Scheme:  "memory",
+					Address: "",
+				}}
 
-			return rNodes, nil
+				return rNodes, nil
+			}
 		}
 
 		if opts.AnyTransport {
@@ -205,6 +206,7 @@ func (c *Client) resolveService(
 func (c *Client) makeOptions(opts ...client.CallOption) *client.CallOptions {
 	// Construct CallOptions, use the client's config as base.
 	callOpts := &client.CallOptions{
+		Accept:              c.config.Config.Accept,
 		ContentType:         c.config.Config.ContentType,
 		PreferredTransports: c.config.Config.PreferredTransports,
 		AnyTransport:        c.config.Config.AnyTransport,
@@ -247,7 +249,7 @@ func (c *Client) transport(transport string) (Transport, error) {
 	}
 
 	// Failed to get it from the registry, try to create a new one.
-	tcreator, ok := Transports.Get(transport)
+	tcreator, ok := c.config.Transports.Get(transport)
 	if !ok {
 		c.logger.Error("Failed to get a transport creator", slog.String("transport", transport))
 
@@ -365,15 +367,15 @@ func New(cfg Config, log log.Logger, registry registry.Type) *Client {
 	nPTransports := []string{}
 
 	for _, pt := range cfg.Config.PreferredTransports {
-		if _, ok := Transports.Get(pt); ok {
+		if _, ok := cfg.Transports.Get(pt); ok {
 			nPTransports = append(nPTransports, pt)
 		}
 	}
 
 	// To keep the client working when no transports match,
 	// we use all transports in any order as preferred ones.
-	if len(nPTransports) == 0 {
-		Transports.Range(func(name string, _ TransportFactory) bool {
+	if len(nPTransports) == 0 && cfg.Transports != nil {
+		cfg.Transports.Range(func(name string, _ TransportFactory) bool {
 			nPTransports = append(nPTransports, name)
 			return true
 		})
@@ -389,7 +391,7 @@ func New(cfg Config, log log.Logger, registry registry.Type) *Client {
 	}
 }
 
-// Provide is the wire provider for client.
+// Provide creates and registers a new orb client.
 //
 //nolint:gocognit,gocyclo
 func Provide(
@@ -419,13 +421,17 @@ func Provide(
 
 			err := config.Parse(sections, strconv.Itoa(i), configData, mCfg)
 			if err != nil && !errors.Is(err, config.ErrNoSuchKey) || mCfg.Name == "" {
-				logger.Warn("Unable to parse middleware config", "section", sections, "key", strconv.Itoa(i))
+				logger.Debug("Unable to parse middleware config", "section", sections, "key", strconv.Itoa(i))
 				break
 			}
 
-			fac, ok := client.Middlewares.Get(mCfg.Name)
+			if cfg.Middlewares == nil {
+				return client.Type{}, fmt.Errorf("Client middleware '%s' not found, no middleware registry configured", mCfg.Name)
+			}
+
+			fac, ok := cfg.Middlewares.GetMiddleware(mCfg.Name)
 			if !ok {
-				return client.Type{}, fmt.Errorf("Client middleware '%s' not found, did you import it?", mCfg.Name)
+				return client.Type{}, fmt.Errorf("Client middleware '%s' not found, did you register it?", mCfg.Name)
 			}
 
 			mConfig, err := config.WalkMap([]string{client.DefaultConfigSection, "middlewares", strconv.Itoa(i)}, configData)
@@ -442,9 +448,13 @@ func Provide(
 		}
 
 		for _, m := range cfg.Config.Middleware {
-			fac, ok := client.Middlewares.Get(m.Name)
+			if cfg.Middlewares == nil {
+				return client.Type{}, fmt.Errorf("Client middleware '%s' not found, no middleware registry configured", m.Name)
+			}
+
+			fac, ok := cfg.Middlewares.GetMiddleware(m.Name)
 			if !ok {
-				return client.Type{}, fmt.Errorf("Client middleware '%s' not found, did you import it?", m.Name)
+				return client.Type{}, fmt.Errorf("Client middleware '%s' not found, did you register it?", m.Name)
 			}
 
 			mConfig, err := config.ParseStruct([]string{}, m)
@@ -469,9 +479,11 @@ func Provide(
 	instance := client.Type{Client: newClient}
 
 	// Register the client as a component.
-	err := components.Add(&instance, types.PriorityClient)
-	if err != nil {
-		logger.Warn("while registering client/orb as a component", "error", err)
+	if components != nil {
+		err := components.Add(&instance, types.PriorityClient)
+		if err != nil {
+			logger.Warn("while registering client/orb as a component", "error", err)
+		}
 	}
 
 	return instance, nil

@@ -7,10 +7,6 @@ import (
 	"github.com/go-orb/go-orb/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	_ "github.com/go-orb/plugins/codecs/yaml"
-	_ "github.com/go-orb/plugins/config/source/file"
-	_ "github.com/go-orb/plugins/config/source/http"
 )
 
 const urlRepo = "https://raw.githubusercontent.com/go-orb/plugins/main/config/tests/data"
@@ -18,10 +14,11 @@ const urlRepo = "https://raw.githubusercontent.com/go-orb/plugins/main/config/te
 func testSet1URLs(t *testing.T, urls []*url.URL) {
 	t.Helper()
 
+	loader := newTestLoader()
 	datas := map[string]any{}
 
 	for _, url := range urls {
-		d, err := config.Read(url)
+		d, err := loader.Read(url)
 		require.NoError(t, err)
 
 		require.NoError(t, config.Merge(&datas, d))
@@ -95,6 +92,6 @@ func TestSet1FailUnknown(t *testing.T) {
 	u3, err := url.Parse("./data/set1/unknown.yaml")
 	require.NoError(t, err)
 
-	_, err = config.Read(u3)
+	_, err = newTestLoader().Read(u3)
 	require.ErrorIs(t, err, config.ErrFileNotFound)
 }

@@ -17,27 +17,35 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/go-orb/go-orb/codecs"
 	"github.com/go-orb/go-orb/config"
 	"github.com/go-orb/go-orb/log"
 	"github.com/go-orb/go-orb/registry"
 	"github.com/go-orb/go-orb/server"
 	"github.com/go-orb/go-orb/types"
 
+	formcodec "github.com/go-orb/plugins/codecs/form"
+	jsoncodec "github.com/go-orb/plugins/codecs/json"
+	protocodec "github.com/go-orb/plugins/codecs/proto"
+	yamlcodec "github.com/go-orb/plugins/codecs/yaml"
+	"github.com/go-orb/plugins/config/source/file"
+	slogplugin "github.com/go-orb/plugins/log/slog"
+	"github.com/go-orb/plugins/registry/mdns"
 	mhttp "github.com/go-orb/plugins/server/http"
 
 	"github.com/go-orb/plugins/server/http/tests/handler"
 	"github.com/go-orb/plugins/server/http/tests/proto"
 	thttp "github.com/go-orb/plugins/server/http/tests/util/http"
-
-	_ "github.com/go-orb/plugins/codecs/form"
-	_ "github.com/go-orb/plugins/codecs/json"
-	_ "github.com/go-orb/plugins/codecs/proto"
-
-	_ "github.com/go-orb/plugins/codecs/yaml"
-	_ "github.com/go-orb/plugins/config/source/file"
-	_ "github.com/go-orb/plugins/log/slog"
-	_ "github.com/go-orb/plugins/registry/mdns"
 )
+
+func newTestCodecs() *codecs.Registry {
+	return codecs.NewRegistry(
+		formcodec.New(),
+		jsoncodec.New(),
+		protocodec.New(),
+		yamlcodec.New(),
+	)
+}
 
 // TODO(davincible): test get path params
 
@@ -296,17 +304,23 @@ func TestServerIntegration(t *testing.T) {
 	name := "com.example.test"
 	version := ""
 
+	codecReg := newTestCodecs()
 	components := types.NewComponents()
 
-	logger, err := log.New()
+	logger, err := log.NewRegistry(slogplugin.Plugin).New()
 	require.NoError(t, err, "failed to setup the logger")
 
-	reg, err := registry.New(nil, components, logger)
+	regFactory := registry.NewFactory(registry.PluginRegistration{Name: mdns.Name, Factory: mdns.Provide})
+	reg, err := regFactory.New(nil, components, logger, registry.WithCodecs(codecReg))
 	require.NoError(t, err, "failed to setup the registry")
+
+	srvReg := server.NewRegistry()
+	mhttp.Register(srvReg)
 
 	h := new(handler.EchoHandler)
 
-	srv, err := server.New(name, version, nil, logger, reg,
+	srv, err := srvReg.New(name, version, nil, logger, reg,
+		server.WithCodecs(codecReg),
 		server.WithEntrypointConfig("test-ep-1", mhttp.NewConfig(
 			mhttp.WithAddress(":48081"),
 			mhttp.WithHTTP3(),
@@ -350,9 +364,14 @@ func TestServerIntegration(t *testing.T) {
 func TestServerFileConfig(t *testing.T) {
 	thttp.RefreshClients()
 
-	server.Handlers.Set("Streams", proto.RegisterStreamsHandler(new(handler.EchoHandler)))
-	server.Handlers.Set("handler-1", func(_ any) {})
-	server.Handlers.Set("handler-2", func(_ any) {})
+	codecReg := newTestCodecs()
+	loader := config.NewLoader(codecReg, file.New(codecReg))
+
+	srvReg := server.NewRegistry()
+	mhttp.Register(srvReg)
+	srvReg.RegisterHandler("Streams", proto.RegisterStreamsHandler(new(handler.EchoHandler)))
+	srvReg.RegisterHandler("handler-1", func(_ any) {})
+	srvReg.RegisterHandler("handler-2", func(_ any) {})
 
 	name := "com.example.test"
 	version := ""
@@ -363,20 +382,22 @@ func TestServerFileConfig(t *testing.T) {
 
 	components := types.NewComponents()
 
-	configData, err := config.Read(fURL)
+	configData, err := loader.Read(fURL)
 	require.NoError(t, err, "failed to read file config")
 
 	configData, err = config.WalkMap(types.SplitServiceName(name), configData)
 	require.NoError(t, err, "failed to walk file config")
 
-	logger, err := log.New()
+	logger, err := log.NewRegistry(slogplugin.Plugin).New()
 	require.NoError(t, err, "failed to setup the logger")
 
-	reg, err := registry.New(nil, components, logger)
+	regFactory := registry.NewFactory(registry.PluginRegistration{Name: mdns.Name, Factory: mdns.Provide})
+	reg, err := regFactory.New(nil, components, logger, registry.WithCodecs(codecReg))
 	require.NoError(t, err, "failed to setup the registry")
 
 	h := new(handler.EchoHandler)
-	srv, err := server.New(name, version, configData, logger, reg,
+	srv, err := srvReg.New(name, version, configData, logger, reg,
+		server.WithCodecs(codecReg),
 		server.WithEntrypointConfig("static-ep-1", mhttp.NewConfig(
 			mhttp.WithAddress(":48081"),
 			mhttp.WithHTTP3(),
@@ -573,14 +594,16 @@ func setupServer(tb testing.TB, nolog bool, opts ...server.Option) (*mhttp.Serve
 
 	cancel := func() {}
 
+	codecReg := newTestCodecs()
 	components := types.NewComponents()
 
-	logger, err := log.New(lopts...)
+	logger, err := log.NewRegistry(slogplugin.Plugin).New(lopts...)
 	if err != nil {
 		return nil, cancel, fmt.Errorf("failed to setup logger: %w", err)
 	}
 
-	reg, err := registry.New(nil, components, logger)
+	regFactory := registry.NewFactory(registry.PluginRegistration{Name: mdns.Name, Factory: mdns.Provide})
+	reg, err := regFactory.New(nil, components, logger, registry.WithCodecs(codecReg))
 	if err != nil {
 		return nil, nil, fmt.Errorf("setup registry: %w", err)
 	}
@@ -588,6 +611,7 @@ func setupServer(tb testing.TB, nolog bool, opts ...server.Option) (*mhttp.Serve
 	h := new(handler.EchoHandler)
 	opts = append(opts,
 		mhttp.WithHandlers(proto.RegisterStreamsHandler(h)),
+		server.WithEntrypointCodecs(codecReg),
 	)
 
 	cfg := mhttp.NewConfig(opts...)

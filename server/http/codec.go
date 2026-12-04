@@ -10,7 +10,6 @@ import (
 
 	"log/slog"
 
-	"github.com/go-orb/go-orb/codecs"
 	"github.com/go-orb/plugins/server/http/headers"
 	"github.com/go-orb/plugins/server/http/utils/header"
 )
@@ -55,10 +54,15 @@ func (s *Server) decodeBody(resp http.ResponseWriter, request *http.Request, msg
 
 	// Set response content type
 	aHeader := request.Header.Get(headers.Accept)
-	accept := header.GetAcceptType(aHeader, contentType)
+	accept := header.GetAcceptType(s.config.Codecs, aHeader, contentType)
 	resp.Header().Set(headers.ContentType, accept)
 
-	codec, err := codecs.GetMime(contentType)
+	if s.config.Codecs == nil {
+		s.logger.Debug("Request failed, no codec registry configured")
+		return "", ErrContentTypeNotSupported
+	}
+
+	codec, err := s.config.Codecs.GetMime(contentType)
 	if err != nil {
 		s.logger.Debug("Request failed, codec not found for content type", "Content-Type", contentType)
 		return "", ErrContentTypeNotSupported
@@ -79,7 +83,12 @@ func (s *Server) encodeBody(w http.ResponseWriter, r *http.Request, v any) error
 		contentType = headers.JSONContentType
 	}
 
-	codec, err := codecs.GetMime(contentType)
+	if s.config.Codecs == nil {
+		s.logger.Debug("Request failed, no codec registry configured")
+		return ErrContentTypeNotSupported
+	}
+
+	codec, err := s.config.Codecs.GetMime(contentType)
 	if err != nil {
 		s.logger.Debug("Request failed, codec for content type not available", slog.String("Content-Type", contentType))
 		return ErrContentTypeNotSupported

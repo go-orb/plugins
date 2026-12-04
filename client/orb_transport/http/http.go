@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/go-orb/go-orb/client"
-	"github.com/go-orb/go-orb/codecs"
 	"github.com/go-orb/go-orb/log"
 	"github.com/go-orb/go-orb/util/orberrors"
 	"github.com/go-orb/plugins/client/orb"
@@ -27,11 +26,12 @@ import (
 
 const networkUnix = "unix"
 
-func init() {
-	orb.RegisterTransport("http", NewHTTPTransport("tcp"))
-	orb.RegisterTransport("http3", NewHTTP3Transport)
-	orb.RegisterTransport("https", NewHTTPSTransport)
-	orb.RegisterTransport("unix+http", NewHTTPTransport(networkUnix))
+// Register registers the http, http3, https, and unix+http transports on r.
+func Register(r *orb.TransportRegistry) {
+	r.Register("http", NewHTTPTransport("tcp"))
+	r.Register("http3", NewHTTP3Transport)
+	r.Register("https", NewHTTPSTransport)
+	r.Register("unix+http", NewHTTPTransport(networkUnix))
 }
 
 //nolint:gochecknoglobals
@@ -89,7 +89,11 @@ func (t *Transport) Request(ctx context.Context, infos client.RequestInfos, req 
 	case []byte:
 		buff = bytes.NewBuffer(reqTyped)
 	default:
-		codec, err := codecs.GetMime(opts.ContentType)
+		if t.config == nil || t.config.Codecs == nil {
+			return orberrors.ErrInternalServerError.WrapNew("no codec registry configured")
+		}
+
+		codec, err := t.config.Codecs.GetMime(opts.ContentType)
 		if err != nil {
 			return orberrors.ErrBadRequest.Wrap(err)
 		}
@@ -142,7 +146,7 @@ func (t *Transport) Request(ctx context.Context, infos client.RequestInfos, req 
 
 	// Set headers.
 	hReq.Header.Set("Content-Type", opts.ContentType)
-	hReq.Header.Set("Accept", opts.ContentType)
+	hReq.Header.Set("Accept", opts.Accept)
 
 	// Set metadata key=value to request headers.
 	for name, value := range opts.Metadata {
@@ -206,7 +210,11 @@ func (t *Transport) Request(ctx context.Context, infos client.RequestInfos, req 
 	case *[]byte:
 		*resultTyped = responseBytes
 	default:
-		codec, err := codecs.GetMime(opts.ContentType)
+		if t.config == nil || t.config.Codecs == nil {
+			return orberrors.ErrInternalServerError.WrapNew("no codec registry configured")
+		}
+
+		codec, err := t.config.Codecs.GetMime(opts.Accept)
 		if err != nil {
 			return orberrors.ErrBadRequest.Wrap(err)
 		}

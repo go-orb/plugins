@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/go-orb/go-orb/codecs"
 	"github.com/go-orb/go-orb/config"
 	"github.com/go-orb/go-orb/log"
 	"github.com/go-orb/go-orb/registry"
@@ -15,26 +16,26 @@ import (
 	"github.com/go-orb/go-orb/types"
 	mtls "github.com/go-orb/go-orb/util/tls"
 
+	jsoncodec "github.com/go-orb/plugins/codecs/json"
+	protocodec "github.com/go-orb/plugins/codecs/proto"
+	yamlcodec "github.com/go-orb/plugins/codecs/yaml"
+	"github.com/go-orb/plugins/config/source/file"
+	slogplugin "github.com/go-orb/plugins/log/slog"
+	"github.com/go-orb/plugins/registry/mdns"
 	mgrpc "github.com/go-orb/plugins/server/grpc"
 	"github.com/go-orb/plugins/server/grpc/tests/handler"
 	"github.com/go-orb/plugins/server/grpc/tests/proto"
 	tgrpc "github.com/go-orb/plugins/server/grpc/tests/util/grpc"
-
-	_ "github.com/go-orb/plugins/codecs/json"
-	_ "github.com/go-orb/plugins/codecs/yaml"
-	_ "github.com/go-orb/plugins/config/source/file"
-	_ "github.com/go-orb/plugins/log/slog"
-	_ "github.com/go-orb/plugins/registry/mdns"
 )
 
-func init() {
-	server.Handlers.Set("Streams", proto.RegisterStreamsHandler(new(handler.EchoHandler)))
+func streamsHandler() server.RegistrationFunc {
+	return proto.RegisterStreamsHandler(new(handler.EchoHandler))
 }
 
 var _ proto.StreamsServer = (*handler.EchoHandler)(nil)
 
 func TestGrpc(t *testing.T) {
-	h, _ := server.Handlers.Get("Streams")
+	h := streamsHandler()
 	srv, cleanup, err := tgrpc.SetupServer(
 		mgrpc.WithInsecure(),
 		mgrpc.WithTimeout(2),
@@ -51,7 +52,7 @@ func TestGrpcTLS(t *testing.T) {
 	tlsConfig, err := mtls.GenTLSConfig(addr)
 	require.NoError(t, err, "generate TLS config")
 
-	h, _ := server.Handlers.Get("Streams")
+	h := streamsHandler()
 	srv, cleanup, err := tgrpc.SetupServer(
 		mgrpc.WithTimeout(2),
 		mgrpc.WithAddress(addr),
@@ -65,7 +66,7 @@ func TestGrpcTLS(t *testing.T) {
 }
 
 func TestGrpcStartStop(t *testing.T) {
-	h, _ := server.Handlers.Get("Streams")
+	h := streamsHandler()
 	srv, cleanup, err := tgrpc.SetupServer(
 		mgrpc.WithInsecure(),
 		mgrpc.WithTimeout(2),
@@ -88,16 +89,22 @@ func TestGrpcIntegration(t *testing.T) {
 	name := "com.example.test"
 	version := "v1.0.0"
 
+	codecReg := codecs.NewRegistry(jsoncodec.New(), protocodec.New())
 	components := types.NewComponents()
 
-	logger, err := log.New()
+	logger, err := log.NewRegistry(slogplugin.Plugin).New()
 	require.NoError(t, err, "failed to setup logger")
 
-	reg, err := registry.New(nil, components, logger)
+	regFactory := registry.NewFactory(registry.PluginRegistration{Name: mdns.Name, Factory: mdns.Provide})
+	reg, err := regFactory.New(nil, components, logger, registry.WithCodecs(codecReg))
 	require.NoError(t, err, "failed to setup the registry")
 
-	h, _ := server.Handlers.Get("Streams")
-	srv, err := server.New(name, version, nil, logger, reg,
+	srvReg := server.NewRegistry()
+	mgrpc.Register(srvReg)
+
+	h := streamsHandler()
+	srv, err := srvReg.New(name, version, nil, logger, reg,
+		server.WithCodecs(codecReg),
 		server.WithEntrypointConfig("test-ep-1", mgrpc.NewConfig(
 			mgrpc.WithReflection(true),
 			mgrpc.WithHandlers(h),
@@ -138,31 +145,37 @@ func TestGrpcIntegration(t *testing.T) {
 }
 
 func TestServerFileConfig(t *testing.T) {
-	server.Handlers.Set("handler-1", func(_ any) {})
-	server.Handlers.Set("handler-2", func(_ any) {})
+	codecReg := codecs.NewRegistry(jsoncodec.New(), protocodec.New(), yamlcodec.New())
+	loader := config.NewLoader(codecReg, file.New(codecReg))
+
+	srvReg := server.NewRegistry()
+	mgrpc.Register(srvReg)
+	h := streamsHandler()
+	srvReg.RegisterHandler("Streams", h)
+	srvReg.RegisterHandler("handler-1", func(_ any) {})
+	srvReg.RegisterHandler("handler-2", func(_ any) {})
 
 	name := "com.example.test"
 	version := "v1.0.0"
 
 	fURL, err := url.Parse("file://config/config.yaml")
 	require.NoError(t, err, "failed to parse file config url")
-	// litter.Dump(fURL)
-	// t.Logf("%+v", fURL.Host)
 
-	configData, err := config.Read(fURL)
+	configData, err := loader.Read(fURL)
 	require.NoError(t, err, "failed to read file config")
 
 	configData, err = config.WalkMap(types.SplitServiceName(name), configData)
 	require.NoError(t, err, "failed to walk config")
 
-	logger, err := log.New()
+	logger, err := log.NewRegistry(slogplugin.Plugin).New()
 	require.NoError(t, err, "failed to setup logger")
 
-	reg, err := registry.New(nil, &types.Components{}, logger)
+	regFactory := registry.NewFactory(registry.PluginRegistration{Name: mdns.Name, Factory: mdns.Provide})
+	reg, err := regFactory.New(nil, &types.Components{}, logger, registry.WithCodecs(codecReg))
 	require.NoError(t, err, "failed to setup the registry")
 
-	h, _ := server.Handlers.Get("Streams")
-	srv, err := server.New(name, version, configData, logger, reg,
+	srv, err := srvReg.New(name, version, configData, logger, reg,
+		server.WithCodecs(codecReg),
 		server.WithEntrypointConfig("static-ep-1", mgrpc.NewConfig(
 			mgrpc.WithAddress(":48081"),
 			mgrpc.WithInsecure(),

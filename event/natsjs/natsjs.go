@@ -15,11 +15,11 @@ import (
 	"github.com/go-orb/go-orb/util/container"
 	"github.com/go-orb/go-orb/util/metadata"
 	"github.com/go-orb/go-orb/util/orberrors"
-	"github.com/go-orb/go-orb/util/ultrapool"
 	"github.com/go-orb/plugins/event/natsjs/pb"
 	"github.com/google/uuid"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"github.com/panjf2000/ants/v2"
 )
 
 // This is here to make sure it implements event.Events.
@@ -43,15 +43,18 @@ type NatsJS struct {
 	consumers *container.SafeMap[string, jetstream.ConsumeContext]
 }
 
-// New creates a new NATS registry. This functions should rarely be called manually.
-// To create a new registry use Provide.
+// New creates a new NATS JetStream event client.
 func New(cfg Config, log log.Logger) (*NatsJS, error) {
-	requestCodec, err := codecs.GetMime(cfg.RequestCodec)
+	if cfg.Codecs == nil {
+		return nil, fmt.Errorf("%w for %s, no codec registry configured", codecs.ErrUnknownMimeType, cfg.RequestCodec)
+	}
+
+	requestCodec, err := cfg.Codecs.GetMime(cfg.RequestCodec)
 	if err != nil {
 		return nil, err
 	}
 
-	publishCodec, err := codecs.GetMime(cfg.PublishCodec)
+	publishCodec, err := cfg.Codecs.GetMime(cfg.PublishCodec)
 	if err != nil {
 		return nil, err
 	}
@@ -89,6 +92,11 @@ func (n *NatsJS) Clone() event.Type {
 // GetPublishCodec returns the codec used by the handler for publish.
 func (n *NatsJS) GetPublishCodec() codecs.Marshaler {
 	return n.publishCodec
+}
+
+// Codecs returns the codec resolver configured on this event client.
+func (n *NatsJS) Codecs() codecs.Resolver {
+	return n.config.Codecs
 }
 
 // Publish a message to a topic.
@@ -390,12 +398,7 @@ func (n *NatsJS) HandleRequest(
 		return
 	}
 
-	wPool := ultrapool.NewWorkerPool(func(task ultrapool.Task) {
-		msg, ok := task.(*nats.Msg)
-		if !ok {
-			return
-		}
-
+	wPool, err := ants.NewPoolWithFuncGeneric(n.config.MaxConcurrent, func(msg *nats.Msg) {
 		replyFunc := func(ctx context.Context, result []byte, inErr error) {
 			reply := n.replyPool.Get()
 			defer n.replyPool.Put(reply)
@@ -458,7 +461,11 @@ func (n *NatsJS) HandleRequest(
 
 		callbackHandler(ctx, evReq)
 	})
-	wPool.SetNumShards(n.config.MaxConcurrent)
+	if err != nil {
+		n.logger.Error("can't create worker pool", "error", err)
+		return
+	}
+	defer wPool.Release()
 
 	sub, err := n.nc.SubscribeSync(topic)
 	if err != nil {
@@ -466,19 +473,20 @@ func (n *NatsJS) HandleRequest(
 		return
 	}
 
-	wPool.Start()
-
 	for {
 		msg, err := sub.NextMsgWithContext(ctx)
 		if err != nil {
-			if errors.Is(err, context.Canceled) {
+			if ctx.Err() != nil {
 				break
 			}
 
 			n.logger.Error("while getting a message", "error", err)
+
+			continue
 		}
 
-		if err := wPool.AddTask(msg); err != nil {
+		err = wPool.Invoke(msg)
+		if err != nil {
 			n.logger.Error("while adding a worker task", "error", err)
 		}
 	}
@@ -487,8 +495,6 @@ func (n *NatsJS) HandleRequest(
 	if err := sub.Unsubscribe(); err != nil {
 		n.logger.Error("while unsubscribing", "error", err)
 	}
-
-	wPool.Stop()
 }
 
 // Start events.
@@ -531,8 +537,10 @@ func (n *NatsJS) Stop(_ context.Context) error {
 	n.js = nil
 	n.ncjs = nil
 
-	n.nc.Close()
-	n.nc = nil
+	if n.nc != nil {
+		n.nc.Close()
+		n.nc = nil
+	}
 
 	return nil
 }

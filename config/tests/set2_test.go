@@ -7,19 +7,16 @@ import (
 	"github.com/go-orb/go-orb/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	_ "github.com/go-orb/plugins/codecs/yaml"
-	_ "github.com/go-orb/plugins/config/source/file"
-	_ "github.com/go-orb/plugins/config/source/http"
 )
 
 func testSet2URLs(t *testing.T, urls []*url.URL) {
 	t.Helper()
 
+	loader := newTestLoader()
 	datas := map[string]any{}
 
 	for _, url := range urls {
-		d, err := config.Read(url)
+		d, err := loader.Read(url)
 		require.NoError(t, err)
 
 		require.NoError(t, config.Merge(&datas, d))

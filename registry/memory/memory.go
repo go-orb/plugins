@@ -271,6 +271,23 @@ func (c *Registry) Watch(ctx context.Context, opts ...registry.WatchOption) (reg
 	return w, nil
 }
 
+// Provider returns a registry.ProviderFunc pre-configured with defaultOpts
+// (for example, WithStore for an isolated in-process store).
+func Provider(defaultOpts ...registry.Option) registry.ProviderFunc {
+	return func(
+		datas map[string]any,
+		components *types.Components,
+		logger log.Logger,
+		opts ...registry.Option,
+	) (registry.Type, error) {
+		allOpts := make([]registry.Option, 0, len(defaultOpts)+len(opts))
+		allOpts = append(allOpts, defaultOpts...)
+		allOpts = append(allOpts, opts...)
+
+		return Provide(datas, components, logger, allOpts...)
+	}
+}
+
 // Provide creates a new memory registry.
 func Provide(
 	datas map[string]any,
@@ -289,25 +306,46 @@ func Provide(
 	return registry.Type{Registry: reg}, nil
 }
 
-//nolint:gochecknoglobals
-var store *dataStore
+// Store is an isolated in-memory backing store that can be shared across multiple
+// Registry instances (for example, services inside a monolith or isolated tests).
+type Store struct {
+	once sync.Once
+	ds   *dataStore
+}
 
-// New creates a new memory registry.
-func New(cfg Config, logger log.Logger) *Registry {
-	if store == nil {
-		store = &dataStore{
+// NewStore creates a new isolated Store for memory registries.
+func NewStore() *Store {
+	return &Store{}
+}
+
+func (s *Store) get(cfg Config, logger log.Logger) *dataStore {
+	s.once.Do(func() {
+		s.ds = &dataStore{
 			config:   cfg,
 			logger:   logger,
 			Records:  make(map[string]serviceNode),
 			Watchers: make(map[string]*watcher),
 		}
+	})
+
+	return s.ds
+}
+
+//nolint:gochecknoglobals
+var defaultStore Store
+
+// New creates a new memory registry.
+func New(cfg Config, logger log.Logger) *Registry {
+	backing := cfg.Store
+	if backing == nil {
+		backing = &defaultStore
 	}
 
 	instance := &Registry{
 		config: cfg,
 		logger: logger,
 
-		dataStore: store,
+		dataStore: backing.get(cfg, logger),
 	}
 
 	return instance

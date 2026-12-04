@@ -13,8 +13,9 @@ import (
 
 var _ codecs.Marshaler = (*JSONPb)(nil)
 
-func init() {
-	codecs.Register("jsonpb", &JSONPb{})
+// New creates a new JSONPb codec.
+func New() *JSONPb {
+	return &JSONPb{}
 }
 
 type mEncoder struct {

@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/go-orb/go-orb/codecs"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -175,11 +174,5 @@ func TestOptional(t *testing.T) {
 func getCodec(t *testing.T) *Form {
 	t.Helper()
 
-	codec, ok := codecs.Plugins.Get(Name)
-	require.True(t, ok)
-
-	form, ok := codec.(*Form)
-	assert.True(t, ok)
-
-	return form
+	return New()
 }

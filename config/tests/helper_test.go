@@ -8,8 +8,16 @@ import (
 
 	"github.com/go-orb/go-orb/codecs"
 	"github.com/go-orb/go-orb/config"
-	_ "github.com/go-orb/plugins/codecs/json"
+	jsoncodec "github.com/go-orb/plugins/codecs/json"
+	yamlcodec "github.com/go-orb/plugins/codecs/yaml"
+	"github.com/go-orb/plugins/config/source/file"
+	"github.com/go-orb/plugins/config/source/http"
 )
+
+func newTestLoader() *config.Loader {
+	c := codecs.NewRegistry(jsoncodec.New(), yamlcodec.New())
+	return config.NewLoader(c, file.New(c), http.New(c))
+}
 
 var testJSON = `{
 	"string": "value",
@@ -40,10 +48,7 @@ var testJSON = `{
 func testData(t *testing.T) map[string]any {
 	t.Helper()
 
-	codec, err := codecs.GetMime(codecs.MimeJSON)
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
+	codec := jsoncodec.New()
 
 	data := make(map[string]any)
 	if err := codec.Unmarshal([]byte(testJSON), &data); err != nil {

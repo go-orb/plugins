@@ -60,8 +60,10 @@ func (s *Server) Start(ctx context.Context) error {
 
 	s.ctx, s.cancelFunc = context.WithCancel(ctx)
 
-	// Register the memory server with the client package
-	client.RegisterMemoryServer(s.serviceName, s)
+	// Register the memory server on the configured memory bus.
+	if s.config.Memory != nil {
+		s.config.Memory.RegisterMemoryServer(s.serviceName, s)
+	}
 
 	s.started = true
 
@@ -82,8 +84,10 @@ func (s *Server) Stop(_ context.Context) error {
 		s.cancelFunc = nil
 	}
 
-	// Unregister from the client package
-	client.UnregisterMemoryServer(s.serviceName)
+	// Unregister from the configured memory bus.
+	if s.config.Memory != nil {
+		s.config.Memory.UnregisterMemoryServer(s.serviceName)
+	}
 
 	// Clean up resources
 	s.started = false

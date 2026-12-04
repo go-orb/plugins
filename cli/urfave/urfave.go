@@ -12,11 +12,6 @@ import (
 	uCli "github.com/urfave/cli/v2"
 )
 
-// ProvideParser provides a new parser.
-func ProvideParser() (oCli.ParserFunc, error) {
-	return Parse, nil
-}
-
 // Parse parses all the CLI flags.
 func Parse(appContext *oCli.AppContext, args []string) ([]*oCli.Flag, error) {
 	parser, err := newParser(appContext)

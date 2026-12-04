@@ -42,9 +42,10 @@ func (e *encoder) Unmarshal(data []byte, msg drpc.Message) error {
 // Name is the transports name.
 const Name = "drpc"
 
-func init() {
-	orb.RegisterTransport(Name, NewTransport("tcp"))
-	orb.RegisterTransport("unix+"+Name, NewTransport("unix"))
+// Register registers the drpc and unix+drpc transports on r.
+func Register(r *orb.TransportRegistry) {
+	r.Register(Name, NewTransport("tcp"))
+	r.Register("unix+"+Name, NewTransport("unix"))
 }
 
 // Transport is a go-orb/plugins/client/orb compatible transport.
@@ -127,15 +128,19 @@ func (t *Transport) Request(ctx context.Context, infos client.RequestInfos, req 
 	// Add request infos to context
 	ctx = context.WithValue(ctx, client.RequestInfosKey{}, &infos)
 
+	if t.config == nil || t.config.Codecs == nil {
+		return orberrors.ErrInternalServerError.WrapNew("no codec registry configured")
+	}
+
 	// Get codecs for content type conversion
-	contentTypeCodec, err := codecs.GetMime(opts.ContentType)
+	contentTypeCodec, err := t.config.Codecs.GetMime(opts.ContentType)
 	if err != nil {
 		return orberrors.From(err)
 	}
 
 	protoCodec := contentTypeCodec
 	if opts.ContentType != codecs.MimeProto {
-		protoCodec, err = codecs.GetMime(codecs.MimeProto)
+		protoCodec, err = t.config.Codecs.GetMime(codecs.MimeProto)
 		if err != nil {
 			return orberrors.From(err)
 		}
@@ -242,8 +247,15 @@ func (t *Transport) Stream(ctx context.Context, infos client.RequestInfos, opts 
 	md["Content-Type"] = opts.ContentType
 	ctx = drpcmetadata.AddPairs(ctx, md)
 
+	if t.config == nil || t.config.Codecs == nil {
+		_ = conn.Close() //nolint:errcheck
+		cancel()
+
+		return nil, orberrors.ErrInternalServerError.WrapNew("no codec registry configured")
+	}
+
 	// Get codecs for content type conversion
-	contentTypeCodec, err := codecs.GetMime(opts.ContentType)
+	contentTypeCodec, err := t.config.Codecs.GetMime(opts.ContentType)
 	if err != nil {
 		_ = conn.Close() //nolint:errcheck
 
@@ -254,7 +266,7 @@ func (t *Transport) Stream(ctx context.Context, infos client.RequestInfos, opts 
 
 	protoCodec := contentTypeCodec
 	if opts.ContentType != codecs.MimeProto {
-		protoCodec, err = codecs.GetMime(codecs.MimeProto)
+		protoCodec, err = t.config.Codecs.GetMime(codecs.MimeProto)
 		if err != nil {
 			_ = conn.Close() //nolint:errcheck
 

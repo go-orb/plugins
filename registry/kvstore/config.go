@@ -4,12 +4,9 @@ import (
 	"time"
 
 	"github.com/go-orb/go-orb/config"
+	"github.com/go-orb/go-orb/kvstore"
 	"github.com/go-orb/go-orb/registry"
 )
-
-func init() {
-	registry.Plugins.Add(Name, Provide)
-}
 
 //nolint:gochecknoglobals
 var (
@@ -50,6 +47,19 @@ type Config struct {
 
 	// Cache enables/disables caching.
 	Cache bool `json:"cache" yaml:"cache"`
+
+	// KVStoreRegistry resolves the backing kvstore plugin when constructed via Provide.
+	KVStoreRegistry *kvstore.Registry `json:"-" yaml:"-"`
+}
+
+// WithKVStoreRegistry sets the kvstore registry used by Provide.
+func WithKVStoreRegistry(r *kvstore.Registry) registry.Option {
+	return func(c registry.ConfigType) {
+		cfg, ok := c.(*Config)
+		if ok {
+			cfg.KVStoreRegistry = r
+		}
+	}
 }
 
 // ApplyOptions applies a set of options to the config.

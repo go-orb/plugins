@@ -43,10 +43,13 @@ type NatsJS struct {
 	js jetstream.JetStream
 }
 
-// New creates a new NATS JetStream KVStore. This function should rarely be called manually.
-// To create a new KVStore use Provide.
+// New creates a new NATS JetStream KVStore.
 func New(cfg Config, log log.Logger) (*NatsJS, error) {
-	codec, err := codecs.GetMime(codecs.MimeJSON)
+	if cfg.Codecs == nil {
+		return nil, fmt.Errorf("%w for %s, no codec registry configured", codecs.ErrUnknownMimeType, codecs.MimeJSON)
+	}
+
+	codec, err := cfg.Codecs.GetMime(codecs.MimeJSON)
 	if err != nil {
 		return nil, err
 	}

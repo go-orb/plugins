@@ -118,7 +118,11 @@ func (m *Mux) HandleRPC(stream drpc.Stream, rpc string) (err error) {
 			contentType = dMeta["Content-Type"]
 		}
 
-		codec, err := codecs.GetMime(contentType)
+		if m.orbSrv.config.Codecs == nil {
+			return drpcerr.WithCode(fmt.Errorf("no codec registry configured for %q", contentType), http.StatusInternalServerError)
+		}
+
+		codec, err := m.orbSrv.config.Codecs.GetMime(contentType)
 		if err != nil {
 			return drpcerr.WithCode(fmt.Errorf("invalid content type: %q", contentType), http.StatusInternalServerError)
 		}

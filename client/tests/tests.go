@@ -12,7 +12,6 @@ import (
 	"github.com/go-orb/go-orb/log"
 	"github.com/go-orb/go-orb/registry"
 	"github.com/go-orb/go-orb/server"
-	"github.com/go-orb/go-orb/types"
 	"github.com/go-orb/go-orb/util/orberrors"
 	"github.com/go-orb/plugins/client/tests/proto/echo"
 	"github.com/go-orb/plugins/client/tests/proto/file"
@@ -112,6 +111,7 @@ var (
 type SetupData struct {
 	Logger      log.Logger
 	Registry    registry.Type
+	Client      client.Type
 	Entrypoints []server.Entrypoint
 	Ctx         context.Context
 	Stop        context.CancelFunc
@@ -182,14 +182,12 @@ func (s *TestSuite) SetupSuite() {
 
 	s.logger = setupData.Logger
 	s.registry = setupData.Registry
+	s.client = setupData.Client
 	s.entrypoints = setupData.Entrypoints
 	s.ctx = setupData.Ctx
 	s.stopServer = setupData.Stop
 
 	s.clientName = "client"
-
-	s.client, err = client.New(nil, &types.Components{}, s.logger, s.registry)
-	s.Require().NoError(err, "while setting up the client")
 
 	s.Require().NoError(s.logger.Start(s.ctx))
 	s.Require().NoError(s.registry.Start(s.ctx))

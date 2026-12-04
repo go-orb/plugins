@@ -14,9 +14,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-orb/go-orb/codecs"
 	"github.com/go-orb/go-orb/event"
 	"github.com/go-orb/go-orb/log"
+	jsoncodec "github.com/go-orb/plugins/codecs/json"
+	protocodec "github.com/go-orb/plugins/codecs/proto"
 	"github.com/go-orb/plugins/event/tests"
+	slogplugin "github.com/go-orb/plugins/log/slog"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
@@ -24,11 +28,13 @@ import (
 )
 
 func createServer() (log.Logger, event.Client, context.CancelFunc, error) {
-	logger, err := log.New(log.WithLevel("DEBUG"))
+	logger, err := log.NewRegistry(slogplugin.Plugin).New(log.WithLevel("DEBUG"))
 	if err != nil {
 		log.Error("while creating a logger", err)
 		return log.Logger{}, nil, func() {}, errors.New("while creating a logger")
 	}
+
+	codecReg := codecs.NewRegistry(jsoncodec.New(), protocodec.New())
 
 	var (
 		started bool
@@ -45,7 +51,7 @@ func createServer() (log.Logger, event.Client, context.CancelFunc, error) {
 	// Sometimes the nats server has isssues with starting, so we attempt 5
 	// times.
 	for i := 0; i < 5; i++ {
-		cfg, err := natsjs.NewConfig(natsjs.WithURL(addr))
+		cfg, err := natsjs.NewConfig(natsjs.WithURL(addr), event.WithCodecs(codecReg))
 		if err != nil {
 			log.Error("failed to create config", err)
 		}

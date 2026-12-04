@@ -132,8 +132,8 @@ func (s *Server) Start(ctx context.Context) error {
 		return nil
 	}
 
-	if encoding.GetCodec("json") == nil {
-		codec, err := codecs.GetMime(codecs.MimeJSON)
+	if encoding.GetCodec("json") == nil && s.config.Codecs != nil {
+		codec, err := s.config.Codecs.GetMime(codecs.MimeJSON)
 		if err != nil {
 			return err
 		}

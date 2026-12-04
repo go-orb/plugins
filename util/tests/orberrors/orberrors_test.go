@@ -190,13 +190,13 @@ func TestDefaultErrors(t *testing.T) {
 		code    int
 		message string
 	}{
-		{orberrors.ErrUnimplemented, 500, "internal server error"},
+		{orberrors.ErrUnimplemented, 501, "not implemented"},
 		{orberrors.ErrUnavailable, 503, "service unavailable"},
 		{orberrors.ErrInternalServerError, 500, "internal server error"},
 		{orberrors.ErrUnauthorized, 401, "unauthorized"},
 		{orberrors.ErrRequestTimeout, 408, "request timeout"},
 		{orberrors.ErrBadRequest, 400, "bad request"},
-		{orberrors.ErrCanceled, 499, ""},
+		{orberrors.ErrCanceled, 499, "client closed request"},
 	}
 
 	for _, tc := range testCases {

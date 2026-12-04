@@ -11,8 +11,9 @@ import (
 
 var _ codecs.Marshaler = (*Toml)(nil)
 
-func init() {
-	codecs.Register("toml", &Toml{})
+// New creates a new TOML codec.
+func New() *Toml {
+	return &Toml{}
 }
 
 // Toml implements the codecs.Marshaler interface. It can be used to encode/decode

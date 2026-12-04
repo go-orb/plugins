@@ -14,18 +14,14 @@ import (
 	"github.com/go-orb/go-orb/log"
 )
 
-func init() {
-	if err := source.Plugins.Add(New()); err != nil {
-		panic(err)
-	}
+// Source is the file source for config.
+type Source struct {
+	codecs codecs.Resolver
 }
 
-// Source is the file source for config.
-type Source struct{}
-
-// New creates a new file source for config.
-func New() source.Source {
-	return &Source{}
+// New creates a new file source for config using the given codec resolver.
+func New(codecResolver codecs.Resolver) source.Source {
+	return &Source{codecs: codecResolver}
 }
 
 // Schemes returns the supported schemes for this source.
@@ -109,20 +105,14 @@ func (s *Source) readFromFile(path string) (map[string]any, error) {
 
 // getMarshaler finds an appropriate marshaler for the given file path based on extension.
 func (s *Source) getMarshaler(path string) codecs.Marshaler {
-	ext := filepath.Ext(path)
+	if s.codecs == nil {
+		return nil
+	}
 
-	var result codecs.Marshaler
+	m, err := s.codecs.GetExt(filepath.Ext(path))
+	if err != nil {
+		return nil
+	}
 
-	codecs.Plugins.Range(func(_ string, m codecs.Marshaler) bool {
-		for _, supportedExt := range m.Exts() {
-			if ext == supportedExt {
-				result = m
-				return false // Stop iterating
-			}
-		}
-
-		return true // Continue iterating
-	})
-
-	return result
+	return m
 }

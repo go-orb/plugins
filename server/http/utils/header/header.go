@@ -22,12 +22,16 @@ func GetContentType(header string) (string, error) {
 
 // GetAcceptType parses the Accept header and checks against the available codecs
 // to find a matching content type.
-func GetAcceptType(acceptHeader string, contentType string) string {
+func GetAcceptType(codecResolver codecs.Resolver, acceptHeader string, contentType string) string {
 	accept := contentType
 
 	// If request used Form content type, return JSON instead of form.
 	if accept == headers.FormContentType {
 		accept = headers.JSONContentType
+	}
+
+	if codecResolver == nil {
+		return accept
 	}
 
 	// If explicitly asked for a specific content type, use that
@@ -39,7 +43,7 @@ func GetAcceptType(acceptHeader string, contentType string) string {
 		}
 
 		// Check if we have a codec for the content type
-		if _, err := codecs.GetMime(ct); err == nil {
+		if _, err := codecResolver.GetMime(ct); err == nil {
 			accept = ct
 			break
 		}

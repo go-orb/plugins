@@ -2,13 +2,13 @@ package memory
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"maps"
 	"reflect"
 	"sync"
 
 	"github.com/go-orb/go-orb/client"
-	"github.com/go-orb/go-orb/codecs"
 	"github.com/go-orb/go-orb/util/metadata"
 	"github.com/go-orb/go-orb/util/orberrors"
 	"storj.io/drpc"
@@ -50,20 +50,25 @@ func convertReceived(msg any, received any) error {
 		}
 	}
 
-	// Last resort: use JSON codec as intermediary for type conversion
-	codec, err := codecs.GetMime(codecs.MimeJSON)
-	if err != nil {
-		return orberrors.ErrInternalServerError.Wrap(err)
+	// Last resort: use JSON as intermediary for type conversion.
+	var (
+		b   []byte
+		err error
+	)
+
+	switch v := received.(type) {
+	case []byte:
+		b = v
+	case string:
+		b = []byte(v)
+	default:
+		b, err = json.Marshal(received)
+		if err != nil {
+			return orberrors.ErrInternalServerError.Wrap(err)
+		}
 	}
 
-	// Encode the request to bytes using the codec
-	b, err := codec.Marshal(received)
-	if err != nil {
-		return orberrors.ErrInternalServerError.Wrap(err)
-	}
-
-	// Decode the bytes into the message using the codec
-	if err := codec.Unmarshal(b, msg); err != nil {
+	if err := json.Unmarshal(b, msg); err != nil {
 		return orberrors.ErrInternalServerError.Wrap(err)
 	}
 

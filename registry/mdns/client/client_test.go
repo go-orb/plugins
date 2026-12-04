@@ -13,8 +13,7 @@ import (
 	"github.com/go-orb/plugins/registry/mdns/server"
 	"github.com/go-orb/plugins/registry/mdns/zone"
 
-	_ "github.com/go-orb/plugins/codecs/json"
-	_ "github.com/go-orb/plugins/log/slog"
+	slogplugin "github.com/go-orb/plugins/log/slog"
 )
 
 func makeService(t *testing.T) *zone.MDNSService {
@@ -43,7 +42,7 @@ func makeServiceWithServiceName(t *testing.T, service string) *zone.MDNSService 
 
 func TestServer_StartStop(t *testing.T) {
 	s := makeService(t)
-	l, err := log.New()
+	l, err := log.NewRegistry(slogplugin.Plugin).New()
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
@@ -60,7 +59,7 @@ func TestServer_StartStop(t *testing.T) {
 }
 
 func TestServer_Lookup(t *testing.T) {
-	l, err := log.New()
+	l, err := log.NewRegistry(slogplugin.Plugin).New()
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}

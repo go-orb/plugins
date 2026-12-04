@@ -9,14 +9,14 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/go-orb/go-orb/codecs"
 	"github.com/go-orb/go-orb/kvstore"
 	"github.com/go-orb/go-orb/log"
 	"github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nats-server/v2/test"
 	"github.com/stretchr/testify/suite"
 
-	// Import codecs.
-	_ "github.com/go-orb/plugins/codecs/json"
+	jsoncodec "github.com/go-orb/plugins/codecs/json"
 )
 
 type storeConfig struct {
@@ -94,6 +94,8 @@ func (s *NatsJSTestSuite) SetupSuite() {
 	// Initialize stores map
 	s.stores = make(map[string]kvstore.Type)
 
+	codecReg := codecs.NewRegistry(jsoncodec.New())
+
 	// Create stores with different configurations
 	for _, cfg := range s.configs {
 		// Create config
@@ -103,6 +105,7 @@ func (s *NatsJSTestSuite) SetupSuite() {
 			WithJSONKeyValues(cfg.jsonKeyValues),
 			WithBucketDescription("Test bucket"),
 			WithKeyEncoding(cfg.keyEncoding),
+			kvstore.WithCodecs(codecReg),
 		)
 
 		// Create store

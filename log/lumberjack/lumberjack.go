@@ -22,10 +22,8 @@ const (
 	DefaultFormat = "json"
 )
 
-// The register.
-func init() {
-	log.Register(Name, Factory)
-}
+// Plugin is the log.PluginRegistration for lumberjack.
+var Plugin = log.PluginRegistration{Name: Name, Factory: Factory} //nolint:gochecknoglobals
 
 // Config is the config struct for slog.
 type Config struct {

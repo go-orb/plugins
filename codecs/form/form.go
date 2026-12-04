@@ -35,8 +35,9 @@ type Form struct {
 	decoder *form.Decoder
 }
 
-func init() {
-	codecs.Register(Name, NewFormCodec())
+// New creates a new form codec.
+func New() *Form {
+	return NewFormCodec()
 }
 
 // NewFormCodec will create a codec used to encode/decode HTML form values as

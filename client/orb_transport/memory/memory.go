@@ -16,13 +16,15 @@ import (
 // Name is the name of this transport.
 const Name = "memory"
 
-func init() {
-	orb.RegisterTransport(Name, NewTransport)
+// Register registers the memory transport on the given orb TransportRegistry.
+func Register(r *orb.TransportRegistry) {
+	r.Register(Name, NewTransport)
 }
 
 // Transport is a go-orb/plugins/client/orb compatible memory transport.
 type Transport struct {
 	logger log.Logger
+	config *orb.Config
 }
 
 // Start starts the transport.
@@ -42,7 +44,11 @@ func (t *Transport) Name() string {
 
 // Request does the actual rpc request to the server.
 func (t *Transport) Request(ctx context.Context, infos client.RequestInfos, req any, result any, opts *client.CallOptions) error {
-	server, err := client.ResolveMemoryServer(infos.Service)
+	if t.config == nil || t.config.Memory == nil {
+		return orberrors.ErrInternalServerError.WrapNew("no memory server resolver configured")
+	}
+
+	server, err := t.config.Memory.ResolveMemoryServer(infos.Service)
 	if err != nil {
 		return orberrors.ErrInternalServerError.Wrap(err)
 	}
@@ -79,7 +85,11 @@ func (t *Transport) Stream(
 	ctx context.Context, infos client.RequestInfos,
 	opts *client.CallOptions,
 ) (client.StreamIface[any, any], error) {
-	server, err := client.ResolveMemoryServer(infos.Service)
+	if t.config == nil || t.config.Memory == nil {
+		return nil, orberrors.ErrInternalServerError.WrapNew("no memory server resolver configured")
+	}
+
+	server, err := t.config.Memory.ResolveMemoryServer(infos.Service)
 	if err != nil {
 		return nil, orberrors.ErrInternalServerError.Wrap(err)
 	}
@@ -111,8 +121,9 @@ func (t *Transport) Stream(
 }
 
 // NewTransport creates a Transport.
-func NewTransport(logger log.Logger, _ *orb.Config) (orb.TransportType, error) {
+func NewTransport(logger log.Logger, cfg *orb.Config) (orb.TransportType, error) {
 	return orb.TransportType{Transport: &Transport{
 		logger: logger,
+		config: cfg,
 	}}, nil
 }

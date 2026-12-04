@@ -14,8 +14,9 @@ var _ codecs.Marshaler = (*Proto)(nil)
 // Proto is a proto marshaler that can encode and decode protocol buffers.
 type Proto struct{}
 
-func init() {
-	codecs.Register("proto", &Proto{})
+// New creates a new protobuf codec.
+func New() *Proto {
+	return &Proto{}
 }
 
 // ContentTypes returns the list of content types this marshaller is able to

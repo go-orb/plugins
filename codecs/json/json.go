@@ -10,8 +10,9 @@ import (
 
 var _ codecs.Marshaler = (*CodecJSON)(nil)
 
-func init() {
-	codecs.Register("json", &CodecJSON{})
+// New creates a new JSON codec.
+func New() *CodecJSON {
+	return &CodecJSON{}
 }
 
 // CodecJSON implements the codecs.Marshal interface, and can be used for marshaling

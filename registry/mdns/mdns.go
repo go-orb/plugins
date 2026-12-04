@@ -175,7 +175,11 @@ func New(cfg Config, log log.Logger) (*Registry, error) {
 		cfg.Domain = DefaultDomain
 	}
 
-	codec, err := codecs.GetMime(codecs.MimeJSON)
+	if cfg.Codecs == nil {
+		return nil, fmt.Errorf("get codec: %w for %s, no codec registry configured", codecs.ErrUnknownMimeType, codecs.MimeJSON)
+	}
+
+	codec, err := cfg.Codecs.GetMime(codecs.MimeJSON)
 	if err != nil {
 		return nil, fmt.Errorf("get codec: %w", err)
 	}

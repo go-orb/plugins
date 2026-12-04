@@ -14,29 +14,38 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 
+	"github.com/go-orb/go-orb/codecs"
 	"github.com/go-orb/go-orb/log"
 	"github.com/go-orb/go-orb/registry"
 	"github.com/go-orb/go-orb/server"
 	"github.com/go-orb/go-orb/types"
 
+	jsoncodec "github.com/go-orb/plugins/codecs/json"
+	protocodec "github.com/go-orb/plugins/codecs/proto"
+	slogplugin "github.com/go-orb/plugins/log/slog"
+	"github.com/go-orb/plugins/registry/mdns"
 	mgrpc "github.com/go-orb/plugins/server/grpc"
 	"github.com/go-orb/plugins/server/grpc/tests/proto"
 )
 
 // SetupServer will create a gRPC test server.
 func SetupServer(opts ...server.Option) (server.Entrypoint, func(t *testing.T), error) {
-	logger, err := log.New()
+	codecReg := codecs.NewRegistry(jsoncodec.New(), protocodec.New())
+
+	logger, err := log.NewRegistry(slogplugin.Plugin).New()
 	if err != nil {
 		return nil, nil, fmt.Errorf("setup logger: %w", err)
 	}
 
 	components := types.NewComponents()
 
-	reg, err := registry.New(nil, components, logger)
+	regFactory := registry.NewFactory(registry.PluginRegistration{Name: mdns.Name, Factory: mdns.Provide})
+	reg, err := regFactory.New(nil, components, logger, registry.WithCodecs(codecReg))
 	if err != nil {
 		return nil, nil, fmt.Errorf("setup registry: %w", err)
 	}
 
+	opts = append([]server.Option{server.WithEntrypointCodecs(codecReg)}, opts...)
 	srv, err := mgrpc.New("app", "v1.0.0", "grpc", mgrpc.NewConfig(opts...), logger, reg)
 	if err != nil {
 		return nil, nil, fmt.Errorf("setup gRPC server: %w", err)

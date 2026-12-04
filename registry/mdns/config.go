@@ -14,10 +14,6 @@ var (
 	DefaultDomain = "orb"
 )
 
-func init() {
-	registry.Plugins.Add(Name, Provide)
-}
-
 // Config provides configuration for the mDNS registry.
 type Config struct {
 	registry.Config `yaml:",inline"`

@@ -15,18 +15,14 @@ import (
 	"github.com/go-orb/go-orb/log"
 )
 
-func init() {
-	if err := source.Plugins.Add(New()); err != nil {
-		panic(err)
-	}
+// Source is the http source for config.
+type Source struct {
+	codecs codecs.Resolver
 }
 
-// Source is the http source for config.
-type Source struct{}
-
-// New creates a new http source for config.
-func New() source.Source {
-	return &Source{}
+// New creates a new http source for config using the given codec resolver.
+func New(codecResolver codecs.Resolver) source.Source {
+	return &Source{codecs: codecResolver}
 }
 
 // Schemes returns the supported schemes for this source.
@@ -40,25 +36,12 @@ func (s *Source) String() string {
 }
 
 func (s *Source) Read(myURL *url.URL) (map[string]any, error) {
-	path := myURL.Path
+	if s.codecs == nil {
+		return nil, codecs.ErrNoFileMarshaler
+	}
 
-	var decoder codecs.Marshaler
-
-	// Get the marshaler from the extension.
-	pathExt := filepath.Ext(path)
-
-	codecs.Plugins.Range(func(_ string, m codecs.Marshaler) bool {
-		for _, ext := range m.Exts() {
-			if pathExt == ext {
-				decoder = m
-				return false
-			}
-		}
-
-		return true
-	})
-
-	if decoder == nil {
+	decoder, err := s.codecs.GetExt(filepath.Ext(myURL.Path))
+	if err != nil {
 		return nil, codecs.ErrNoFileMarshaler
 	}
 

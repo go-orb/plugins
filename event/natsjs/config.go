@@ -24,10 +24,6 @@ var (
 	DefaultDisableDurableStreams = false
 )
 
-func init() {
-	event.Register(Name, Provide)
-}
-
 // NatsOptions can be used to create a customized connection.
 type NatsOptions struct {
 	// URL represents a single NATS server url to which the client

@@ -5,13 +5,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-orb/go-orb/codecs"
 	"github.com/go-orb/go-orb/log"
 	"github.com/go-orb/go-orb/registry"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
-	_ "github.com/go-orb/plugins/codecs/json"
-	_ "github.com/go-orb/plugins/log/slog"
+	jsoncodec "github.com/go-orb/plugins/codecs/json"
+	slogplugin "github.com/go-orb/plugins/log/slog"
 	"github.com/go-orb/plugins/registry/tests"
 )
 
@@ -19,7 +20,7 @@ func createRegistry(suite *tests.TestSuite) (registry.Registry, error) {
 	t := suite.T()
 	t.Helper()
 
-	cfg := NewConfig(WithDomain("orb.local"))
+	cfg := NewConfig(WithDomain("orb.local"), registry.WithCodecs(codecs.NewRegistry(jsoncodec.New())))
 	reg, err := New(cfg, suite.Logger.With("reg", "custom"))
 	require.NoError(t, err, "while creating a registry")
 	err = reg.Start(suite.Ctx)
@@ -31,14 +32,16 @@ func createRegistry(suite *tests.TestSuite) (registry.Registry, error) {
 func createSuite(tb testing.TB) (*tests.TestSuite, func() error) {
 	tb.Helper()
 
-	logger, err := log.New(log.WithLevel(log.LevelTrace))
+	logger, err := log.NewRegistry(slogplugin.Plugin).New(log.WithLevel(log.LevelTrace))
 	require.NoError(tb, err, "while creating a logger")
 
-	cfg1 := NewConfig(WithDomain("orb.local"))
+	codecReg := codecs.NewRegistry(jsoncodec.New())
+
+	cfg1 := NewConfig(WithDomain("orb.local"), registry.WithCodecs(codecReg))
 	reg1, err := New(cfg1, logger.With("reg", "reg1"))
 	require.NoError(tb, err, "while creating registry one")
 
-	cfg2 := NewConfig(WithDomain("orb.local"))
+	cfg2 := NewConfig(WithDomain("orb.local"), registry.WithCodecs(codecReg))
 	reg2, err := New(cfg2, logger.With("reg", "reg2"))
 	require.NoError(tb, err, "while creating registry two")
 

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-orb/go-orb/codecs"
 	"github.com/go-orb/go-orb/kvstore"
 	"github.com/go-orb/go-orb/log"
 	"github.com/go-orb/go-orb/registry"
@@ -13,9 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
-	_ "github.com/go-orb/plugins/codecs/json"
+	jsoncodec "github.com/go-orb/plugins/codecs/json"
 	"github.com/go-orb/plugins/kvstore/natsjs"
-	_ "github.com/go-orb/plugins/log/slog"
+	slogplugin "github.com/go-orb/plugins/log/slog"
 	"github.com/go-orb/plugins/registry/tests"
 )
 
@@ -23,7 +24,7 @@ func createRegistry(suite *tests.TestSuite) (registry.Registry, error) {
 	t := suite.T()
 	t.Helper()
 
-	cfg := NewConfig()
+	cfg := NewConfig(registry.WithCodecs(codecs.NewRegistry(jsoncodec.New())))
 	store, ok := suite.Server.(kvstore.Type)
 	if !ok {
 		return nil, errors.New("while retrieving the store")
@@ -56,13 +57,16 @@ func createSuite(tb testing.TB) (*tests.TestSuite, func() error) {
 	server := test.RunServer(&opts)
 	require.True(tb, server.JetStreamEnabled())
 
+	codecReg := codecs.NewRegistry(jsoncodec.New())
+
 	// Create logger
-	logger, err := log.New(log.WithLevel("TRACE"))
+	logger, err := log.NewRegistry(slogplugin.Plugin).New(log.WithLevel("TRACE"))
 	require.NoError(tb, err)
 
 	// Initialize the store
 	storeCfg := natsjs.NewConfig(
 		natsjs.WithURL(server.ClientURL()),
+		kvstore.WithCodecs(codecReg),
 	)
 
 	// Create store
@@ -73,13 +77,13 @@ func createSuite(tb testing.TB) (*tests.TestSuite, func() error) {
 	require.NoError(tb, err)
 
 	// Create first registry without caching
-	cfg1 := NewConfig(WithNoCache())
+	cfg1 := NewConfig(WithNoCache(), registry.WithCodecs(codecReg))
 	reg1, err := New(cfg1, logger.With("reg", "reg1"), kvstore.Type{KVStore: store})
 	require.NoError(tb, err)
 	require.NoError(tb, reg1.Start(ctx))
 
 	// Create second registry with caching
-	cfg2 := NewConfig()
+	cfg2 := NewConfig(registry.WithCodecs(codecReg))
 	reg2, err := New(cfg2, logger.With("reg", "reg2"), kvstore.Type{KVStore: store})
 	require.NoError(tb, err)
 	require.NoError(tb, reg2.Start(ctx))

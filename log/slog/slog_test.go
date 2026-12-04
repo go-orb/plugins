@@ -9,12 +9,10 @@ import (
 	"github.com/go-orb/go-orb/config"
 	"github.com/go-orb/go-orb/log"
 	"github.com/stretchr/testify/require"
-
-	_ "github.com/go-orb/plugins/codecs/json"
 )
 
 func TestChangeLevel(t *testing.T) {
-	l, err := log.New(log.WithSetDefault())
+	l, err := log.NewRegistry(Plugin).New(log.WithSetDefault())
 	require.NoError(t, err)
 
 	lDebug := l.WithLevel(log.LevelDebug.String())
@@ -27,7 +25,7 @@ func TestChangeLevel(t *testing.T) {
 }
 
 func TestComponentLogger(t *testing.T) {
-	l, err := log.New()
+	l, err := log.NewRegistry(Plugin).New()
 	require.NoError(t, err)
 
 	l.Info("Message One")
@@ -47,7 +45,7 @@ func TestComponentLogger(t *testing.T) {
 }
 
 func TestCreateCustomLogger(t *testing.T) {
-	l, err := log.New(log.WithPlugin("slog"), WithFormat("json"), WithFile("os.Stdout"))
+	l, err := log.NewRegistry(Plugin).New(log.WithPlugin("slog"), WithFormat("json"), WithFile("os.Stdout"))
 	require.NoError(t, err)
 
 	l.Info("json stdout test")

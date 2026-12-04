@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"github.com/go-orb/go-orb/client"
 	"github.com/go-orb/go-orb/log"
 	"github.com/go-orb/go-orb/server"
 )
@@ -20,6 +21,9 @@ type Config struct {
 	// Logger allows you to dynamically change the log level and plugin for a
 	// specific entrypoint.
 	Logger log.Config `json:"logger" yaml:"logger"`
+
+	// Memory registers/unregisters this entrypoint on an in-process memory bus.
+	Memory client.MemoryRegistrar `json:"-" yaml:"-"`
 }
 
 // NewConfig will create a new default config for the entrypoint.
@@ -75,6 +79,16 @@ func WithLogPlugin(plugin string) server.Option {
 		cfg, ok := c.(*Config)
 		if ok {
 			cfg.Logger.Plugin = plugin
+		}
+	}
+}
+
+// WithMemory sets the MemoryRegistrar used by the memory server entrypoint.
+func WithMemory(m client.MemoryRegistrar) server.Option {
+	return func(c server.EntrypointConfigType) {
+		cfg, ok := c.(*Config)
+		if ok {
+			cfg.Memory = m
 		}
 	}
 }

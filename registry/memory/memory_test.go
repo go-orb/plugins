@@ -9,8 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
-	_ "github.com/go-orb/plugins/codecs/json"
-	_ "github.com/go-orb/plugins/log/slog"
+	slogplugin "github.com/go-orb/plugins/log/slog"
 	"github.com/go-orb/plugins/registry/tests"
 )
 
@@ -31,7 +30,7 @@ func createSuite(tb testing.TB) (*tests.TestSuite, func() error) {
 
 	ctx := context.Background()
 
-	logger, err := log.New(log.WithLevel(log.LevelTrace))
+	logger, err := log.NewRegistry(slogplugin.Plugin).New(log.WithLevel(log.LevelTrace))
 	require.NoError(tb, err, "while creating a logger")
 
 	cfg1 := NewConfig()

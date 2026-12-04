@@ -12,10 +12,6 @@ import (
 	"github.com/go-orb/go-orb/log"
 )
 
-func init() {
-	client.Middlewares.Add(Name, Provide)
-}
-
 // Name is the middlewares name.
 const Name = "retry"
 

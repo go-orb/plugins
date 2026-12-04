@@ -26,10 +26,11 @@ import (
 // Name is the transports name.
 const Name = "grpc"
 
-func init() {
-	orb.RegisterTransport(Name, NewTransport(Name, "tcp"))
-	orb.RegisterTransport("grpcs", NewTransport("grpcs", "tcp"))
-	orb.RegisterTransport("unix+"+Name, NewTransport("unix+"+Name, "unix"))
+// Register registers the grpc, grpcs, and unix+grpc transports on r.
+func Register(r *orb.TransportRegistry) {
+	r.Register(Name, NewTransport(Name, "tcp"))
+	r.Register("grpcs", NewTransport("grpcs", "tcp"))
+	r.Register("unix+"+Name, NewTransport("unix+"+Name, "unix"))
 }
 
 // Transport is a go-orb/plugins/client/orb compatible transport.
@@ -45,8 +46,8 @@ type Transport struct {
 
 // Start starts the transport.
 func (t *Transport) Start() error {
-	if encoding.GetCodec("json") == nil {
-		codec, err := codecs.GetMime(codecs.MimeJSON)
+	if encoding.GetCodec("json") == nil && t.config != nil && t.config.Codecs != nil {
+		codec, err := t.config.Codecs.GetMime(codecs.MimeJSON)
 		if err != nil {
 			return err
 		}

@@ -7,10 +7,6 @@ import (
 	"github.com/go-orb/go-orb/registry"
 )
 
-func init() {
-	registry.Plugins.Add(Name, Provide)
-}
-
 var (
 	// DefaultWatcherSendTimeout is the default timeout for sending events to watchers.
 	//nolint:gochecknoglobals
@@ -32,6 +28,17 @@ type Config struct {
 	WatcherSendTimeout config.Duration `json:"watcherSendTimeout" yaml:"watcherSendTimeout"`
 	// TTL is the time after which a node is considered stale.
 	TTL config.Duration `json:"ttl" yaml:"ttl"`
+	// Store is an optional isolated backing store shared across memory registry instances.
+	Store *Store `json:"-" yaml:"-"`
+}
+
+// WithStore sets an explicit, isolated Store for the memory registry.
+func WithStore(s *Store) registry.Option {
+	return func(c registry.ConfigType) {
+		if cfg, ok := c.(*Config); ok {
+			cfg.Store = s
+		}
+	}
 }
 
 // ApplyOptions applies a set of options to the config.

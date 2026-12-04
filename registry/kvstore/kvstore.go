@@ -4,6 +4,7 @@ package kvstore
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -272,26 +273,40 @@ func Provide(
 		kvstoreDatas = tmp
 	}
 
-	kvstore, err := kvstore.New(
+	kvOpts := []kvstore.Option{}
+	if cfg.Codecs != nil {
+		kvOpts = append(kvOpts, kvstore.WithCodecs(cfg.Codecs))
+	}
+
+	if cfg.KVStoreRegistry == nil {
+		return registry.Type{}, errors.New("no kvstore registry configured (pass kvstore.WithKVStoreRegistry)")
+	}
+
+	kv, err := cfg.KVStoreRegistry.New(
 		kvstoreDatas,
 		logger,
+		kvOpts...,
 	)
 	if err != nil {
 		return registry.Type{}, err
 	}
 
-	reg, err := New(cfg, logger, kvstore)
+	reg, err := New(cfg, logger, kv)
 
 	return registry.Type{Registry: reg}, err
 }
 
-// New creates a new memory registry.
+// New creates a new kvstore registry.
 func New(
 	cfg Config,
 	logger log.Logger,
 	kvstore kvstore.Type,
 ) (*Registry, error) {
-	codec, err := codecs.GetMime(codecs.MimeJSON)
+	if cfg.Codecs == nil {
+		return nil, fmt.Errorf("%w for %s, no codec registry configured", codecs.ErrUnknownMimeType, codecs.MimeJSON)
+	}
+
+	codec, err := cfg.Codecs.GetMime(codecs.MimeJSON)
 	if err != nil {
 		return nil, err
 	}
